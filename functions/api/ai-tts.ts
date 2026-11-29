@@ -39,15 +39,17 @@ export const onRequestPost=async({request,env}:{request:Request;env:Env})=>{
   const requestedVoice=String(body?.voiceName||"coral").toLowerCase();
   const voice=resolveTtsVoice(requestedVoice);
   const language=String(body?.languageStyle||"mix").toLowerCase();
-  const pace=(Number(body?.speakingSpeed)||1)<0.92?"Speak slowly and calmly with thoughtful pauses.":(Number(body?.speakingSpeed)||1)>1.08?"Speak briskly and clearly, but naturally.":"Use a natural conversational pace.";
-  const languageHint=language==="english"?"Speak in warm natural English.":language==="urdu"?"Speak in native Pakistani Urdu with natural local pronunciation and intonation.":"Speak in a natural Pakistani Urdu and English conversational mix. Pronounce Urdu naturally.";
-  const genderHint=FEMALE_VOICES.has(requestedVoice)?"Use a clearly feminine voice.":MALE_VOICES.has(requestedVoice)?"Use a clearly masculine voice.":"";
-  const input=languageHint+" "+genderHint+" "+pace+" "+String(body?.style||"").slice(0,250)+"\\nRead this response naturally and conversationally, without adding or omitting words:\\n"+text;
+  const speed=Number(body?.speakingSpeed)||1;
+  const pace=speed<0.92?"Speak slowly and calmly with thoughtful pauses.":speed>1.08?"Speak briskly and clearly, but naturally.":"Use a natural conversational pace.";
+  const languageHint=language==="english"?"Speak in warm natural English with a Pakistani accent.":language==="urdu"?"Speak in natural Pakistani Urdu, with authentic local pronunciation and intonation.":"Speak in a natural Pakistani Urdu and English conversational mix, with authentic Pakistani pronunciation.";
+  const genderHint=FEMALE_VOICES.has(requestedVoice)?"Use a natural feminine voice.":MALE_VOICES.has(requestedVoice)?"Use a natural masculine voice.":"";
+  const styleHint=String(body?.style||"").slice(0,250);
+  const prompt=languageHint+" "+genderHint+" "+pace+" "+styleHint+" Read the following reply exactly, naturally and conversationally. Do not speak the instructions. Text to say: "+text;
   if(env.AI && language==="english"){
     try{
       const speaker=["ash","echo","cedar","verse"].includes(requestedVoice)?"orion":"hera";
       const audioResponse=await env.AI.run("@cf/deepgram/aura-1",{
-        text:input,
+        text:prompt,
         speaker,
         encoding:"mp3"
       },{returnRawResponse:true});
@@ -74,12 +76,34 @@ export const onRequestPost=async({request,env}:{request:Request;env:Env})=>{
       message:"Urdu browser speech synthesis will be used because no Urdu cloud TTS provider is configured."
     },{headers});
   }
-  const response=await fetch("https://generativelanguage.googleapis.com/v1beta/interactions",{
-    method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},
-    body:JSON.stringify({model:"gemini-3.1-flash-tts-preview",input,response_format:{type:"audio"},generation_config:{speech_config:[{voice}]} }),
-    signal:AbortSignal.timeout(45000)
-  });
-  const data=await response.json().catch(()=>({})) as {output_audio?:{data?:string};error?:{message?:string}};
-  if(!response.ok||!data.output_audio?.data)return Response.json({error:data.error?.message||"Text-to-speech did not return audio."},{status:response.ok?502:response.status,headers});
-  return Response.json({audioBase64:wavFromPcmBase64(data.output_audio.data),mimeType:"audio/wav",voiceName:voice,modelUsed:"gemini-3.1-flash-tts-preview"},{headers});
+  try{
+    const ttsModel="gemini-2.5-flash-preview-tts";
+    const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+ttsModel+":generateContent",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},
+      body:JSON.stringify({
+        contents:[{parts:[{text:prompt}]}],
+        generationConfig:{
+          responseModalities:["AUDIO"],
+          speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:voice}}}
+        }
+      }),
+      signal:AbortSignal.timeout(45000)
+    });
+    const data=await response.json().catch(()=>({})) as {candidates?:Array<{content?:{parts?:Array<{inlineData?:{data?:string;mimeType?:string}}>} >};error?:{message?:string}};
+    const audioPart=data.candidates?.[0]?.content?.parts?.find(part=>Boolean(part.inlineData?.data))?.inlineData;
+    if(!response.ok||!audioPart?.data){
+      return Response.json({error:data.error?.message||"Text-to-speech returned no audio. Please try again."},{status:response.ok?502:response.status,headers});
+    }
+    return Response.json({
+      audioBase64:wavFromPcmBase64(audioPart.data),
+      mimeType:"audio/wav",
+      voiceName:voice,
+      modelUsed:ttsModel
+    },{headers});
+  }catch(error){
+    const message=error instanceof Error?error.message:"Cloudflare Urdu TTS failed.";
+    const timeout=message.toLowerCase().includes("timeout");
+    return Response.json({error:timeout?"Speech generation timed out. Please retry.":message},{status:timeout?504:502,headers});
+  }
 };
