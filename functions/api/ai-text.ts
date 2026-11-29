@@ -1,236 +1,249 @@
-import { corsHeaders, verifySupabaseJwt, type Env } from './_auth';
-import { incrementUsageCounter } from './_usage';
+import { corsHeaders, isAllowedOrigin, verifySupabaseJwt, type Env } from "./_auth";
+import { incrementUsageCounter } from "./_usage";
 
-export const onRequestPost = async ({
-  request,
-  env,
-}: {
-  request: Request;
-  env: Env;
-}) => {
-  const headers = corsHeaders(env, request.headers.get('Origin'));
-  const user = await verifySupabaseJwt(request, env);
-  if (env.SUPABASE_URL && !user) {
-    return Response.json({ error: 'Unauthorized' }, { status: 401, headers });
-  }
+type AiMode = "chat" | "code_gen" | "roundtable" | "brain_reflect";
 
-  const body = await request.json();
-  const mode = String(body?.mode || 'chat');
-  await incrementUsageCounter(
-    env,
-    request.headers.get('Authorization'),
-    mode === 'code_gen' ? 'code_gen' : 'text_calls',
-    1
-  );
-
-  // TODO: Confirm exact Cloudflare AI Gateway Google AI Studio base path for production deployment.
-  const baseUrl =
-    env.CF_AI_GATEWAY_BASE_URL ||
-    'https://generativelanguage.googleapis.com/v1beta';
-
-  const thinkingMode = Boolean(body?.thinkingMode) || mode === 'code_gen';
-  const model = thinkingMode ? 'gemini-4-carbon' : 'gemini-4-hydrogen';
-
-  const historyContents = Array.isArray(body?.history)
-    ? body.history.map((m: { role: string; content: string }) => ({
-        role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: String(m.content || '') }],
-      }))
-    : [];
-
-  const promptText =
-    mode === 'brain_reflect'
-      ? `Existing Known Memories:\n${
-          Array.isArray(body?.existingMemories)
-            ? body.existingMemories
-                .slice(0, 30)
-                .map((m: { category?: string; title?: string; content?: string }) =>
-                  `- [${m.category || 'note'}] ${m.title ? `${m.title}: ` : ''}${m.content || ''}`
-                )
-                .join('\n')
-            : '(none yet)'
-        }\n\nRecent Conversation Exchange:\n${
-          Array.isArray(body?.recentTurns)
-            ? body.recentTurns
-                .slice(-10)
-                .map((t: { role: string; content: string }) => `${t.role}: ${t.content}`)
-                .join('\n')
-            : String(body?.prompt || '')
-        }`
-      : mode === 'roundtable'
-        ? `Active Round-Table Participants:\n${
-            Array.isArray(body?.participants)
-              ? body.participants
-                  .map(
-                    (p: { id: string; name: string; vibe: string; personality: string; language_style: string }) =>
-                      `- id="${p.id}", name="${p.name}", vibe="${p.vibe}", style="${p.language_style}", personality="${p.personality}"`
-                  )
-                  .join('\n')
-              : ''
-          }\n\n${String(body?.prompt || '')}`
-        : mode === 'code_gen'
-          ? `Build a complete, self-contained single-file HTML/CSS/JS web app for:\n${String(body?.prompt || '')}`
-          : String(body?.prompt ?? '');
-
-  const generationConfig: Record<string, unknown> = {};
-  if (thinkingMode) {
-    generationConfig.thinkingConfig = { thinkingLevel: 'HIGH' };
-  }
-  if (!body?.useWebSearch || thinkingMode) {
-    generationConfig.responseMimeType = 'application/json';
-    if (mode === 'brain_reflect') {
-      generationConfig.responseSchema = {
-        type: 'OBJECT',
-        properties: {
-          internalThought: { type: 'STRING' },
-          memoriesToSave: {
-            type: 'ARRAY',
-            items: {
-              type: 'OBJECT',
-              properties: {
-                category: { type: 'STRING' },
-                title: { type: 'STRING' },
-                content: { type: 'STRING' },
-              },
-              required: ['category', 'title', 'content'],
-            },
-          },
-        },
-        required: ['internalThought', 'memoriesToSave'],
-      };
-    } else if (mode === 'roundtable') {
-      generationConfig.responseSchema = {
-        type: 'OBJECT',
-        properties: {
-          speaker_character_id: { type: 'STRING' },
-          internalThought: { type: 'STRING' },
-          text: { type: 'STRING' },
-          spokenText: { type: 'STRING' },
-          emotion: { type: 'STRING' },
-          memoriesToSave: {
-            type: 'ARRAY',
-            items: {
-              type: 'OBJECT',
-              properties: {
-                category: { type: 'STRING' },
-                title: { type: 'STRING' },
-                content: { type: 'STRING' },
-              },
-              required: ['category', 'title', 'content'],
-            },
-          },
-        },
-        required: ['speaker_character_id', 'text', 'emotion'],
-      };
-    } else if (mode === 'code_gen') {
-      generationConfig.responseSchema = {
-        type: 'OBJECT',
-        properties: {
-          title: { type: 'STRING' },
-          html: { type: 'STRING' },
-          summary: { type: 'STRING' },
-        },
-        required: ['title', 'html', 'summary'],
-      };
-    } else {
-      generationConfig.responseSchema = {
-        type: 'OBJECT',
-        properties: {
-          internalThought: { type: 'STRING' },
-          reply: { type: 'STRING' },
-          spokenText: { type: 'STRING' },
-          emotion: { type: 'STRING' },
-          memoriesToSave: {
-            type: 'ARRAY',
-            items: {
-              type: 'OBJECT',
-              properties: {
-                category: { type: 'STRING' },
-                title: { type: 'STRING' },
-                content: { type: 'STRING' },
-              },
-              required: ['category', 'title', 'content'],
-            },
-          },
-        },
-        required: ['internalThought', 'reply', 'spokenText', 'emotion', 'memoriesToSave'],
-      };
-    }
-  }
-
-  const payload: Record<string, unknown> = {
-    contents: [
-      ...historyContents,
-      { role: 'user', parts: [{ text: promptText }] },
-    ],
-    generationConfig,
+function schemaFor(mode: AiMode) {
+  const memory = {
+    type: "OBJECT",
+    properties: {
+      category: { type: "STRING" },
+      title: { type: "STRING" },
+      content: { type: "STRING" },
+    },
+    required: ["category", "title", "content"],
   };
-  if (body?.systemInstruction || mode === 'brain_reflect') {
-    payload.systemInstruction = {
-      parts: [
-        {
-          text:
-            String(body?.systemInstruction || '') ||
-            'You are the autonomous cognitive brain of VOXA. Reflect independently and continuously curate personal memories without duplicates.',
-        },
-      ],
+  if (mode === "brain_reflect") {
+    return {
+      type: "OBJECT",
+      properties: {
+        internalThought: { type: "STRING" },
+        memoriesToSave: { type: "ARRAY", items: memory },
+      },
+      required: ["internalThought", "memoriesToSave"],
     };
   }
-  if (body?.useWebSearch && !thinkingMode && mode === 'chat') {
+  if (mode === "roundtable") {
+    return {
+      type: "OBJECT",
+      properties: {
+        speaker_character_id: { type: "STRING" },
+        internalThought: { type: "STRING" },
+        text: { type: "STRING" },
+        spokenText: { type: "STRING" },
+        emotion: { type: "STRING" },
+        memoriesToSave: { type: "ARRAY", items: memory },
+      },
+      required: ["speaker_character_id", "text", "emotion"],
+    };
+  }
+  if (mode === "code_gen") {
+    return {
+      type: "OBJECT",
+      properties: {
+        title: { type: "STRING" },
+        html: { type: "STRING" },
+        summary: { type: "STRING" },
+      },
+      required: ["title", "html", "summary"],
+    };
+  }
+  return {
+    type: "OBJECT",
+    properties: {
+      internalThought: { type: "STRING" },
+      reply: { type: "STRING" },
+      spokenText: { type: "STRING" },
+      emotion: { type: "STRING" },
+      memoriesToSave: { type: "ARRAY", items: memory },
+    },
+    required: ["internalThought", "reply", "spokenText", "emotion", "memoriesToSave"],
+  };
+}
+
+export const onRequestOptions = ({ request, env }: { request: Request; env: Env }) =>
+  new Response(null, { status: 204, headers: corsHeaders(env, request.headers.get("Origin"), request.url) });
+
+export const onRequestPost = async ({ request, env }: { request: Request; env: Env }) => {
+  const headers = corsHeaders(env, request.headers.get("Origin"), request.url);
+  if (!isAllowedOrigin(request, env)) {
+    return Response.json({ error: "Origin is not allowed." }, { status: 403, headers });
+  }
+  if (!env.GEMINI_API_KEY) {
+    return Response.json({ error: "AI is not configured. Add GEMINI_API_KEY as a Cloudflare Pages secret." }, { status: 503, headers });
+  }
+  const user = await verifySupabaseJwt(request, env);
+  if (env.SUPABASE_URL && !user) {
+    return Response.json({ error: "Unauthorized" }, { status: 401, headers });
+  }
+  const contentLength = Number(request.headers.get("Content-Length") || 0);
+  if (contentLength > 96_000) {
+    return Response.json({ error: "Request is too large." }, { status: 413, headers });
+  }
+
+  const body = await request.json().catch(() => null) as Record<string, any> | null;
+  if (!body || typeof body !== "object") {
+    return Response.json({ error: "A valid JSON body is required." }, { status: 400, headers });
+  }
+  const mode = String(body.mode || "chat") as AiMode;
+  if (!["chat", "code_gen", "roundtable", "brain_reflect"].includes(mode)) {
+    return Response.json({ error: "Unsupported AI mode." }, { status: 400, headers });
+  }
+  const prompt = String(body.prompt || "").trim();
+  if (!prompt && mode !== "brain_reflect") {
+    return Response.json({ error: "Prompt is required." }, { status: 400, headers });
+  }
+  if (prompt.length > 24_000) {
+    return Response.json({ error: "Prompt is too long." }, { status: 413, headers });
+  }
+
+  const usage = await incrementUsageCounter(env, request, mode === "code_gen" ? "code_gen" : "text_calls");
+  if (!usage.allowed) {
+    return Response.json({ error: "Request limit reached. Please try again shortly." }, {
+      status: 429,
+      headers: { ...headers, "Retry-After": String(usage.retryAfter) },
+    });
+  }
+
+  const thinkingMode = Boolean(body.thinkingMode) || mode === "code_gen";
+  const model = thinkingMode ? "gemini-3.8-flash" : "gemini-3.5-flash-lite";
+  const baseUrl = (env.CF_AI_GATEWAY_BASE_URL || "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
+  let gateway: URL;
+  try {
+    gateway = new URL(baseUrl);
+  } catch {
+    return Response.json({ error: "AI gateway URL is invalid." }, { status: 500, headers });
+  }
+  if (gateway.protocol !== "https:" || !["generativelanguage.googleapis.com", "gateway.ai.cloudflare.com"].includes(gateway.hostname)) {
+    return Response.json({ error: "AI gateway host is not allowed." }, { status: 500, headers });
+  }
+
+  const history = Array.isArray(body.history)
+    ? body.history.slice(-16).map((item: any) => ({
+        role: item.role === "assistant" ? "model" : "user",
+        parts: [{ text: String(item.content || "").slice(0, 8_000) }],
+      })).filter((item: any) => Boolean(item.parts[0].text))
+    : [];
+
+  let promptText = prompt;
+  if (mode === "brain_reflect") {
+    const existing = Array.isArray(body.existingMemories)
+      ? body.existingMemories.slice(0, 30).map((item: any) =>
+          "- [" + String(item.category || "note") + "] " +
+          (item.title ? String(item.title) + ": " : "") + String(item.content || "").slice(0, 500)
+        ).join("\n")
+      : "(none yet)";
+    const turns = Array.isArray(body.recentTurns)
+      ? body.recentTurns.slice(-10).map((item: any) =>
+          String(item.role || "user") + ": " + String(item.content || "").slice(0, 2_000)
+        ).join("\n")
+      : prompt;
+    promptText = "Existing Known Memories:\n" + existing +
+      "\n\nRecent Conversation Exchange:\n" + turns +
+      "\n\nReflect on useful new or updated facts. Do not invent details or duplicate existing memories.";
+  } else if (mode === "roundtable") {
+    const participants = Array.isArray(body.participants)
+      ? body.participants.slice(0, 8).map((item: any) =>
+          '- id="' + String(item.id || "") + '", name="' + String(item.name || "") +
+          '", vibe="' + String(item.vibe || "") + '", style="' +
+          String(item.language_style || "") + '", personality="' +
+          String(item.personality || "").slice(0, 500) + '"'
+        ).join("\n")
+      : "";
+    promptText = "Active Round-Table Participants:\n" + participants + "\n\n" + prompt;
+  } else if (mode === "code_gen") {
+    promptText = "Build a secure, complete, self-contained single-file HTML/CSS/JS web app for:\n" + prompt;
+  }
+
+  const generationConfig: Record<string, unknown> = {};
+  if (thinkingMode) generationConfig.thinkingConfig = { thinkingLevel: "HIGH" };
+  if (!body.useWebSearch || thinkingMode || mode !== "chat") {
+    generationConfig.responseMimeType = "application/json";
+    generationConfig.responseSchema = schemaFor(mode);
+  }
+  const payload: Record<string, unknown> = {
+    contents: [...history, { role: "user", parts: [{ text: promptText }] }],
+    generationConfig,
+  };
+  if (body.systemInstruction || mode === "brain_reflect") {
+    payload.systemInstruction = {
+      parts: [{
+        text: String(body.systemInstruction || "") ||
+          "You are Zara's memory reflection engine. Extract only facts supported by the conversation.",
+      }],
+    };
+  }
+  if (body.useWebSearch && !thinkingMode && mode === "chat") {
     payload.tools = [{ googleSearch: {} }];
   }
 
-  const upstream = await fetch(`${baseUrl}/models/${model}:generateContent`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': env.GEMINI_API_KEY,
-    },
-    body: JSON.stringify(payload),
-  });
+  try {
+    const upstream = await fetch(baseUrl + "/models/" + model + ":generateContent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(55_000),
+    });
+    const data = await upstream.json().catch(() => ({})) as any;
+    if (!upstream.ok) {
+      return Response.json({ error: data?.error?.message || "Gemini AI request failed." }, {
+        status: upstream.status,
+        headers,
+      });
+    }
+    const rawText = String(data?.candidates?.[0]?.content?.parts?.find((part: any) => part.text)?.text || "");
+    if (!rawText) {
+      return Response.json({ error: "Gemini returned an empty response." }, { status: 502, headers });
+    }
 
-  const data = await upstream.json();
-  if (!upstream.ok) {
-    return Response.json(
-      { error: data?.error?.message || 'AI text request failed' },
-      { status: upstream.status, headers }
-    );
-  }
-
-  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
-  if (mode === 'chat' && !body?.useWebSearch) {
-    try {
-      const parsed = JSON.parse(rawText.trim());
-      const memoriesToSave = Array.isArray(parsed.memoriesToSave)
-        ? parsed.memoriesToSave
-        : parsed.memoryToSave
-          ? [{ category: 'note', title: 'Remembered', content: String(parsed.memoryToSave) }]
-          : [];
-      return Response.json(
-        {
-          text: parsed.reply ?? rawText,
-          spokenText: parsed.spokenText || parsed.reply || rawText,
-          internalThought: parsed.internalThought || '',
-          emotion: parsed.emotion ?? 'calm',
+    if (mode === "chat" && !body.useWebSearch) {
+      try {
+        const result = JSON.parse(rawText);
+        const memoriesToSave = Array.isArray(result.memoriesToSave)
+          ? result.memoriesToSave
+          : result.memoryToSave
+            ? [{ category: "note", title: "Remembered", content: String(result.memoryToSave) }]
+            : [];
+        return Response.json({
+          text: result.reply || rawText,
+          spokenText: result.spokenText || result.reply || rawText,
+          internalThought: result.internalThought || "",
+          emotion: result.emotion || "calm",
           memoriesToSave,
           memoryToSave: memoriesToSave[0]?.content || null,
           sources: [],
           modelUsed: model,
-        },
-        { headers }
-      );
-    } catch {
-      return Response.json({ text: rawText, spokenText: rawText, emotion: 'calm' }, { headers });
+        }, { headers });
+      } catch {
+        return Response.json({
+          text: rawText,
+          spokenText: rawText,
+          emotion: "calm",
+          memoriesToSave: [],
+          sources: [],
+          modelUsed: model,
+        }, { headers });
+      }
     }
-  }
 
-  if (mode === 'roundtable' || mode === 'code_gen' || mode === 'brain_reflect') {
-    try {
-      return Response.json(JSON.parse(rawText.trim()), { headers });
-    } catch {
-      return Response.json({ error: 'Invalid structured JSON from AI model' }, { status: 502, headers });
+    if (mode !== "chat") {
+      try {
+        return Response.json(JSON.parse(rawText), { headers });
+      } catch {
+        return Response.json({ error: "Gemini returned invalid structured data." }, { status: 502, headers });
+      }
     }
+    const chunks = data?.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+    const sources = chunks.map((chunk: any) => chunk.web)
+      .filter((web: any) => Boolean(web?.uri))
+      .map((web: any) => ({ uri: web.uri, title: web.title || web.uri }));
+    return Response.json({ text: rawText, spokenText: rawText, emotion: "calm", sources, modelUsed: model }, { headers });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "AI request failed.";
+    const timeout = message.toLowerCase().includes("timeout");
+    return Response.json({ error: timeout ? "Gemini request timed out. Please try again." : message }, {
+      status: timeout ? 504 : 502,
+      headers,
+    });
   }
-
-  return Response.json({ text: rawText, spokenText: rawText, emotion: 'calm', sources: [] }, { headers });
 };
