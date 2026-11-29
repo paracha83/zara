@@ -88,3 +88,34 @@ test('buildSystemPrompt includes realistic Pakistani Urdu delivery rules for urd
   assert.match(prompt, /spokenText/i);
   assert.match(prompt, /Voice realism & Urdu delivery/i);
 });
+
+test('buildSystemPrompt includes structured Brain memory context and autonomous reflection', () => {
+  const prompt = buildSystemPrompt({
+    character: baseChar,
+    profile: {
+      display_name: 'Hassan',
+      calls_user_by: 'Hassan',
+      quiz_answers: {},
+      emotion_intensity: 0.75,
+    },
+    memories: [
+      {
+        id: 'm-1',
+        user_id: 'u1',
+        character_id: null,
+        category: 'profile',
+        title: 'City',
+        content: 'Lives in Karachi',
+        source: 'assistant',
+        created_at: '2026-11-29T00:00:00Z',
+        updated_at: '2026-11-29T00:00:00Z',
+      },
+    ],
+    brainThought: 'Hassan likes building interactive voice apps late at night.',
+  });
+
+  assert.match(prompt, /Autonomous Brain & Continuous Memory/i);
+  assert.match(prompt, /Identity & Profile:/);
+  assert.match(prompt, /City: Lives in Karachi/);
+  assert.match(prompt, /Current Brain Reflection.*Hassan likes building/i);
+});

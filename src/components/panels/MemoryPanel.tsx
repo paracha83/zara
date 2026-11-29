@@ -11,6 +11,7 @@ export function MemoryPanel() {
   const characters = useVoxaStore((s) => s.characters);
   const memories = useVoxaStore((s) => s.memories);
   const messages = useVoxaStore((s) => s.messages);
+  const brainThought = useVoxaStore((s) => s.brainThought);
   const addMemory = useVoxaStore((s) => s.addMemory);
   const updateMemory = useVoxaStore((s) => s.updateMemory);
   const deleteMemory = useVoxaStore((s) => s.deleteMemory);
@@ -208,11 +209,32 @@ export function MemoryPanel() {
             </form>
           )}
 
+          {/* Active Brain Reflection */}
+          {brainThought && (
+            <section
+              aria-label="Autonomous brain reflection"
+              className="bg-primary-container/25 border border-outline/70 p-gutter-md rounded-sm flex flex-col gap-1"
+            >
+              <div className="flex items-center gap-gutter-xs">
+                <span className="w-2 h-2 rounded-full bg-primary animate-pulse" aria-hidden="true" />
+                <h2 className="font-label text-label-sm text-primary uppercase">
+                  {activeChar?.name || 'VOXA'} Brain · Active Thought
+                </h2>
+              </div>
+              <p className="font-body text-body-md text-on-surface-variant">{brainThought}</p>
+            </section>
+          )}
+
           {/* Section 1: What I know about you */}
           <section className="flex flex-col gap-gutter-sm">
-            <h2 className="font-label text-label-md text-primary uppercase">
-              What I know about you
-            </h2>
+            <div className="flex items-center justify-between">
+              <h2 className="font-label text-label-md text-primary uppercase">
+                What I know about you ({filtered.length})
+              </h2>
+              <span className="font-label text-label-sm text-on-surface-variant uppercase">
+                Auto-learning active
+              </span>
+            </div>
 
             {filtered.length === 0 ? (
               <div className="bg-surface-container/60 border border-outline-variant p-gutter-xl text-center">
@@ -230,9 +252,20 @@ export function MemoryPanel() {
                       className="bg-surface-container border border-outline-variant p-gutter-md rounded-sm flex items-start justify-between gap-gutter-sm"
                     >
                       <div className="flex-1 flex flex-col gap-1 min-w-0">
-                        <span className="font-label text-label-sm text-primary uppercase">
-                          {item.title || item.category}
-                        </span>
+                        <div className="flex items-center gap-gutter-xs">
+                          <span className="font-label text-label-sm text-primary uppercase truncate">
+                            {item.title || item.category}
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.2 border font-label text-[10px] uppercase ${
+                              item.source === 'assistant'
+                                ? 'border-outline/70 text-primary bg-primary-container/30'
+                                : 'border-outline-variant text-on-surface-variant'
+                            }`}
+                          >
+                            {item.source === 'assistant' ? 'Brain' : 'You'}
+                          </span>
+                        </div>
                         {isEditing ? (
                           <div className="flex items-center gap-1 pt-1">
                             <input

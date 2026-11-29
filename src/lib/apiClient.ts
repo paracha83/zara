@@ -28,17 +28,25 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
   return data as T;
 }
 
+export interface BrainMemoryCandidate {
+  category: 'profile' | 'preference' | 'date' | 'note';
+  title?: string;
+  content: string;
+}
+
 export interface AiTextResponse {
   text: string;
   spokenText?: string;
+  internalThought?: string;
   emotion?: string;
   memoryToSave?: string | null;
+  memoriesToSave?: BrainMemoryCandidate[];
   sources?: Array<{ title: string; uri: string }>;
   modelUsed?: string;
 }
 
 export async function callAiText(payload: {
-  mode?: 'chat' | 'code_gen' | 'roundtable';
+  mode?: 'chat' | 'code_gen' | 'roundtable' | 'brain_reflect';
   prompt: string;
   systemInstruction?: string;
   history?: Array<{ role: string; content: string }>;
@@ -53,6 +61,23 @@ export async function callAiText(payload: {
   }>;
 }): Promise<AiTextResponse> {
   return postJson<AiTextResponse>('/api/ai-text', payload);
+}
+
+export async function callAiBrainReflect(payload: {
+  recentTurns: Array<{ role: string; content: string }>;
+  existingMemories: Array<{ category?: string; title?: string; content: string }>;
+  characterName: string;
+  userName: string;
+  thinkingMode?: boolean;
+}): Promise<{
+  internalThought: string;
+  memoriesToSave: BrainMemoryCandidate[];
+}> {
+  return postJson('/api/ai-text', {
+    mode: 'brain_reflect',
+    prompt: 'Reflect on this exchange',
+    ...payload,
+  });
 }
 
 export async function callAiCodeGen(prompt: string): Promise<{
@@ -74,7 +99,14 @@ export async function callAiRoundTable(payload: {
     personality: string;
     language_style: string;
   }>;
-}): Promise<{ speaker_character_id: string; text: string; spokenText?: string; emotion: string }> {
+}): Promise<{
+  speaker_character_id: string;
+  text: string;
+  spokenText?: string;
+  internalThought?: string;
+  emotion: string;
+  memoriesToSave?: BrainMemoryCandidate[];
+}> {
   return postJson('/api/ai-text', { mode: 'roundtable', ...payload });
 }
 

@@ -7,6 +7,10 @@ import {
   getNextRoundTableSpeaker,
   getSpeakerColorClass,
 } from '../../features/roundtable/orchestrator';
+import {
+  extractHeuristicMemories,
+  formatBrainMemoryContext,
+} from '../../features/memory/brain';
 import { playVoiceClip, stopActiveTtsAudio } from '../../features/voice/audioClient';
 import { callAiRoundTable } from '../../lib/apiClient';
 import { useVoxaStore } from '../../store/voxaStore';
@@ -23,7 +27,11 @@ export function RoundTablePage() {
   const navigate = useNavigate();
   const characters = useVoxaStore((s) => s.characters);
   const profile = useVoxaStore((s) => s.profile);
+  const memories = useVoxaStore((s) => s.memories);
+  const brainThought = useVoxaStore((s) => s.brainThought);
   const thinkingMode = useVoxaStore((s) => s.thinkingMode);
+  const ingestBrainMemories = useVoxaStore((s) => s.ingestBrainMemories);
+  const setBrainThought = useVoxaStore((s) => s.setBrainThought);
   const showToast = useVoxaStore((s) => s.showToast);
 
   const [participantIds, setParticipantIds] = useState<string[]>(() =>
@@ -95,8 +103,17 @@ export function RoundTablePage() {
         .filter(Boolean)
         .join('\n\n');
 
+      if (userTopic) {
+        const heuristic = extractHeuristicMemories(userTopic);
+        if (heuristic.length > 0) {
+          ingestBrainMemories(heuristic);
+        }
+      }
+
+      const brainContext = formatBrainMemoryContext({ memories, brainThought });
       const res = await callAiRoundTable({
         prompt: combinedPrompt,
+        systemInstruction: `You orchestrate a multi-character round-table voice conversation with shared autonomous memory for ${profile.calls_user_by || profile.display_name || 'the user'}.\n\nKnown User Memories:\n${brainContext}`,
         thinkingMode,
         participants: participants.map((p) => ({
           id: p.id,
@@ -111,6 +128,19 @@ export function RoundTablePage() {
         participants.find((p) => p.id === res.speaker_character_id) ||
         nextFallback ||
         participants[0];
+
+      if (res.internalThought?.trim()) {
+        setBrainThought(res.internalThought);
+      }
+      if (res.memoriesToSave && res.memoriesToSave.length > 0) {
+        ingestBrainMemories(
+          res.memoriesToSave.map((m) => ({
+            ...m,
+            source: 'assistant' as const,
+            characterId: chosen.id,
+          }))
+        );
+      }
       const colorIdx = Math.max(
         0,
         participants.findIndex((p) => p.id === chosen.id)

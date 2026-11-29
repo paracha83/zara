@@ -4,7 +4,9 @@ import type {
   MemoryItem,
   Message,
   Profile,
+  Reminder,
 } from '../../types/database';
+import { formatBrainMemoryContext } from '../memory/brain';
 
 export interface BuildSystemPromptParams {
   character: Character;
@@ -14,6 +16,8 @@ export interface BuildSystemPromptParams {
   >;
   memories: MemoryItem[];
   recentMessages?: Message[];
+  reminders?: Reminder[];
+  brainThought?: string;
   grammarGenderOverride?: GrammarGender;
 }
 
@@ -53,6 +57,8 @@ export function buildSystemPrompt({
   profile,
   memories,
   recentMessages = [],
+  reminders = [],
+  brainThought,
   grammarGenderOverride,
 }: BuildSystemPromptParams): string {
   const effectiveGrammar = grammarGenderOverride ?? character.grammar_gender;
@@ -75,13 +81,11 @@ export function buildSystemPrompt({
     mix: 'Speak naturally in a fluid Pakistani Urdu + English conversational mix (when replying in voice/TTS, write Urdu phrases cleanly in native Urdu script اردو in spokenText so pronunciation is 100% realistic and native, not English-accented).',
   };
 
-  const memoryLines =
-    memories.length > 0
-      ? memories
-          .slice(0, 20)
-          .map((m) => `- [${m.category}] ${m.content}`)
-          .join('\n')
-      : '- No saved memories yet.';
+  const structuredMemoryBlock = formatBrainMemoryContext({
+    memories,
+    brainThought,
+    reminders,
+  });
 
   const transcriptLines =
     recentMessages.length > 0
@@ -97,19 +101,20 @@ export function buildSystemPrompt({
     `How to address the user: Call the user "${userName}".`,
     `Language style: ${languageRuleMap[character.language_style]}`,
     `Mandatory grammar rule: ${grammarRule}`,
+    `Autonomous Brain & Continuous Memory: You have your own active, independent mind. Before answering, think for yourself, connect dots across ${userName}'s past memories and ongoing life context, notice patterns naturally, and proactively save ANY worthwhile fact, preference, habit, goal, relationship, date, or commitment from BOTH what ${userName} shares AND what you discuss together (via save_memory / memoriesToSave) without waiting to be asked.`,
     `Voice realism & Urdu delivery: Speak like a real warm human friend in 1–3 natural sentences (unless a longer technical explanation is asked). Use authentic Pakistani Urdu intonation, gentle pauses, and natural conversational connectors; avoid robotic bullet-point speech.`,
     `Speaking speed preference: ${character.speaking_speed}x. Emotion intensity: ${Math.round((profile.emotion_intensity ?? 0.6) * 100)}%.`,
     `Allowed emotional range: ${allowedEmotions}.`,
     `Tone guidance: ${describeQuizToneHints(profile)}`,
-    `Tool requirement: Whenever replying, indicate your emotional tone via set_emotion (one of: calm, happy, excited, sad, caring, surprised, serious). Use save_memory when the user shares an important personal fact, preference, or date, and recall_memory when relevant.`,
+    `Tool requirement: Whenever replying, indicate your emotional tone via set_emotion (one of: calm, happy, excited, sad, caring, surprised, serious). Actively call save_memory whenever ${userName} mentions anything worth remembering (preferences, people, places, dates, plans, moods) or when you commit to an idea together, and call recall_memory when relevant.`,
     `Safety & ethics rules:`,
     `- Never claim to be a human being; be honest that you are an AI companion if asked.`,
     `- Never clone, imitate, or impersonate real named people (such as famous singers or public figures).`,
     `- If the user expresses emotional distress or crisis, respond with care and encourage reaching out to trusted friends, family, or qualified professionals. Never encourage unhealthy emotional dependency.`,
     `- Never claim you can modify your own source code or model weights.`,
     ``,
-    `What you remember about ${userName}:`,
-    memoryLines,
+    `Your Brain's Persistent Knowledge about ${userName}:`,
+    structuredMemoryBlock,
     transcriptLines
       ? `\nRecent conversation context (continue seamlessly from here):\n${transcriptLines}`
       : '',

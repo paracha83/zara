@@ -215,6 +215,93 @@ async function startServer() {
         participants = [],
       } = req.body ?? {};
 
+      if (mode === 'brain_reflect') {
+        const {
+          recentTurns = [],
+          existingMemories = [],
+          characterName = 'VOXA',
+          userName = 'User',
+        } = req.body ?? {};
+
+        const turnsText = Array.isArray(recentTurns)
+          ? recentTurns
+              .slice(-10)
+              .map((t: { role: string; content: string }) => `${t.role === 'assistant' ? characterName : userName}: ${t.content}`)
+              .join('\n')
+          : String(prompt || '');
+
+        const existingText = Array.isArray(existingMemories)
+          ? existingMemories
+              .slice(0, 30)
+              .map((m: { category?: string; title?: string; content?: string }) =>
+                `- [${m.category || 'note'}] ${m.title ? `${m.title}: ` : ''}${m.content || ''}`
+              )
+              .join('\n')
+          : '';
+
+        const response = await ai.models.generateContent({
+          model: thinkingMode ? 'gemini-4-carbon' : 'gemini-4-hydrogen',
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text: `Existing Known Memories:\n${existingText || '(none yet)'}\n\nRecent Conversation Exchange:\n${turnsText}\n\nReflect independently on what just happened. Extract any NEW or UPDATED facts, preferences, habits, relationships, goals, dates, emotional cues, or commitments made by ${characterName} or shared by ${userName}. Avoid duplicating identical existing memories.`,
+                },
+              ],
+            },
+          ],
+          config: {
+            systemInstruction: `You are the autonomous cognitive brain of ${characterName}. Think deeply and independently about the conversation and continuously curate long-term personal memory so ${characterName} grows smarter and more personal over time.`,
+            ...(thinkingMode
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH } }
+              : {}),
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                internalThought: {
+                  type: Type.STRING,
+                  description:
+                    'Concise 1-2 sentence independent reflection on what the user cares about, feels, or is working on right now.',
+                },
+                memoriesToSave: {
+                  type: Type.ARRAY,
+                  description:
+                    'New or updated memories learned from this exchange. Return empty array if nothing meaningful to store.',
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      category: {
+                        type: Type.STRING,
+                        description: 'One of: profile, preference, date, note',
+                      },
+                      title: {
+                        type: Type.STRING,
+                        description: 'Short 1-3 word label like City, Favorite Drink, Current Goal, Birthday',
+                      },
+                      content: {
+                        type: Type.STRING,
+                        description: 'Clear concise memory statement',
+                      },
+                    },
+                    required: ['category', 'title', 'content'],
+                  },
+                },
+              },
+              required: ['internalThought', 'memoriesToSave'],
+            },
+          },
+        });
+
+        const parsed = JSON.parse((response.text ?? '{}').trim());
+        res.json({
+          internalThought: String(parsed.internalThought || '').trim(),
+          memoriesToSave: Array.isArray(parsed.memoriesToSave) ? parsed.memoriesToSave : [],
+        });
+        return;
+      }
+
       if (mode === 'roundtable') {
         const participantDesc = Array.isArray(participants)
           ? participants
@@ -232,7 +319,7 @@ async function startServer() {
               role: 'user',
               parts: [
                 {
-                  text: `Active Round-Table Participants:\n${participantDesc}\n\nRecent transcript & user prompt:\n${prompt}\n\nPick the next best speaker (or the specified speaker if requested) and generate a natural, concise 1-2 sentence response in character.`,
+                  text: `Active Round-Table Participants:\n${participantDesc}\n\nRecent transcript & user prompt:\n${prompt}\n\nPick the next best speaker (or the specified speaker if requested), reflect briefly, generate a natural 1-2 sentence response in character, and extract any worthwhile new memories about the user or group discussion.`,
                 },
               ],
             },
@@ -240,7 +327,7 @@ async function startServer() {
           config: {
             systemInstruction:
               systemInstruction ||
-              'You orchestrate a multi-character round-table voice conversation. Always respond with valid JSON.',
+              'You orchestrate a multi-character round-table voice conversation with shared autonomous memory. Always respond with valid JSON.',
             ...(thinkingMode
               ? { thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH } }
               : {}),
@@ -249,6 +336,7 @@ async function startServer() {
               type: Type.OBJECT,
               properties: {
                 speaker_character_id: { type: Type.STRING },
+                internalThought: { type: Type.STRING },
                 text: { type: Type.STRING },
                 spokenText: {
                   type: Type.STRING,
@@ -256,6 +344,18 @@ async function startServer() {
                     'Natural spoken version for realistic TTS: write Urdu/Hindi portions in native Urdu script (اردو) with natural pauses.',
                 },
                 emotion: { type: Type.STRING },
+                memoriesToSave: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      category: { type: Type.STRING },
+                      title: { type: Type.STRING },
+                      content: { type: Type.STRING },
+                    },
+                    required: ['category', 'title', 'content'],
+                  },
+                },
               },
               required: ['speaker_character_id', 'text', 'emotion'],
             },
@@ -263,7 +363,10 @@ async function startServer() {
         });
 
         const parsed = JSON.parse((response.text ?? '{}').trim());
-        res.json(parsed);
+        res.json({
+          ...parsed,
+          memoriesToSave: Array.isArray(parsed.memoriesToSave) ? parsed.memoriesToSave : [],
+        });
         return;
       }
 
@@ -280,7 +383,7 @@ async function startServer() {
               type: Type.OBJECT,
               properties: {
                 title: { type: Type.STRING },
-                html: { type: Type.STRING },
+                html: { type: 'STRING' as unknown as Type.STRING },
                 summary: { type: Type.STRING },
               },
               required: ['title', 'html', 'summary'],
@@ -343,6 +446,11 @@ async function startServer() {
           responseSchema: {
             type: Type.OBJECT,
             properties: {
+              internalThought: {
+                type: Type.STRING,
+                description:
+                  'Your private autonomous brain reasoning before speaking: connect past memories, reflect on what the user feels or wants, and note what you learned.',
+              },
               reply: {
                 type: Type.STRING,
                 description: 'Natural conversational response in character.',
@@ -357,24 +465,49 @@ async function startServer() {
                 description:
                   'One of: calm, happy, excited, sad, caring, surprised, serious',
               },
-              memoryToSave: {
-                type: Type.STRING,
+              memoriesToSave: {
+                type: Type.ARRAY,
                 description:
-                  'Optional concise personal fact to save to memory if user shared one, else empty string.',
+                  'Automatically extract ANY meaningful fact, preference, habit, goal, date, relationship, or assistant commitment from this turn so your brain keeps learning continuously. Return [] only if trivial greeting.',
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    category: {
+                      type: Type.STRING,
+                      description: 'One of: profile, preference, date, note',
+                    },
+                    title: {
+                      type: Type.STRING,
+                      description: 'Short 1-3 word topic label',
+                    },
+                    content: {
+                      type: Type.STRING,
+                      description: 'Concise memory to retain long-term',
+                    },
+                  },
+                  required: ['category', 'title', 'content'],
+                },
               },
             },
-            required: ['reply', 'spokenText', 'emotion'],
+            required: ['internalThought', 'reply', 'spokenText', 'emotion', 'memoriesToSave'],
           },
         },
       });
 
       const parsed = JSON.parse((response.text ?? '{}').trim());
       const replyText = parsed.reply ?? response.text ?? '';
+      const memoriesToSave = Array.isArray(parsed.memoriesToSave)
+        ? parsed.memoriesToSave
+        : parsed.memoryToSave
+          ? [{ category: 'note', title: 'Remembered', content: String(parsed.memoryToSave) }]
+          : [];
       res.json({
         text: replyText,
         spokenText: parsed.spokenText || replyText,
+        internalThought: parsed.internalThought || '',
         emotion: parsed.emotion ?? 'calm',
-        memoryToSave: parsed.memoryToSave || null,
+        memoriesToSave,
+        memoryToSave: memoriesToSave[0]?.content || null,
         sources: [],
         modelUsed: modelName,
       });

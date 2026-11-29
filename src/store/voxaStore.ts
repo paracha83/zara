@@ -8,6 +8,11 @@ import {
   DEFAULT_SKILLS_CATALOG,
   EXTRA_PLUGIN_SKILLS,
 } from '../features/skills/catalog';
+import {
+  ingestMemoryCandidates,
+  upsertMemoryList,
+  type MemoryCandidate,
+} from '../features/memory/brain';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type {
   Character,
@@ -217,12 +222,14 @@ interface VoxaState {
   generatedItems: GeneratedItem[];
   currentEmotion: EmotionType;
   thinkingMode: boolean;
+  brainThought: string;
   toast: ToastMessage | null;
 
   showToast: (text: string, tone?: ToastMessage['tone']) => void;
   clearToast: () => void;
   setThinkingMode: (enabled: boolean) => void;
   setCurrentEmotion: (emotion: EmotionType) => void;
+  setBrainThought: (thought: string) => void;
 
   updateDraft: (patch: Partial<OnboardingDraft>) => void;
   requestOtp: (input: {
@@ -259,7 +266,9 @@ interface VoxaState {
     title?: string;
     content: string;
     source?: 'user' | 'assistant';
-  }) => void;
+    characterId?: string | null;
+  }) => { savedItem: MemoryItem | null; action: 'created' | 'updated' | 'skipped' };
+  ingestBrainMemories: (candidates: Array<Partial<MemoryCandidate>>) => MemoryItem[];
   updateMemory: (id: string, content: string, title?: string) => void;
   deleteMemory: (id: string) => void;
   clearAllMemories: () => void;
@@ -306,6 +315,7 @@ function persistState(state: VoxaState) {
       generatedItems: state.generatedItems,
       currentEmotion: state.currentEmotion,
       thinkingMode: state.thinkingMode,
+      brainThought: state.brainThought,
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
   } catch {
@@ -373,6 +383,7 @@ export const useVoxaStore = create<VoxaState>((set, get) => ({
   generatedItems: persisted?.generatedItems ?? [],
   currentEmotion: persisted?.currentEmotion ?? 'calm',
   thinkingMode: persisted?.thinkingMode ?? false,
+  brainThought: persisted?.brainThought ?? '',
   toast: null,
 
   showToast: (text, tone = 'info') => {
@@ -394,6 +405,13 @@ export const useVoxaStore = create<VoxaState>((set, get) => ({
 
   setCurrentEmotion: (emotion) => {
     set({ currentEmotion: emotion });
+    persistState(get());
+  },
+
+  setBrainThought: (thought) => {
+    const clean = thought.trim();
+    if (!clean) return;
+    set({ brainThought: clean });
     persistState(get());
   },
 
@@ -829,21 +847,33 @@ export const useVoxaStore = create<VoxaState>((set, get) => ({
     return updatedCount;
   },
 
-  addMemory: ({ category, title, content, source = 'user' }) => {
-    const now = new Date().toISOString();
-    const item: MemoryItem = {
-      id: `mem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      user_id: get().profile.id || 'local-user',
-      character_id: null,
-      category,
-      title,
-      content: content.trim(),
-      source,
-      created_at: now,
-      updated_at: now,
-    };
-    set((s) => ({ memories: [item, ...s.memories] }));
-    persistState(get());
+  addMemory: ({ category, title, content, source = 'user', characterId = null }) => {
+    const userId = get().profile.id || 'local-user';
+    const result = upsertMemoryList(
+      get().memories,
+      { category, title, content, source, characterId },
+      userId
+    );
+    if (result.action !== 'skipped') {
+      set({ memories: result.memories });
+      persistState(get());
+    }
+    return { savedItem: result.savedItem, action: result.action };
+  },
+
+  ingestBrainMemories: (candidates) => {
+    if (!candidates || candidates.length === 0) return [];
+    const userId = get().profile.id || 'local-user';
+    const { memories, changedItems } = ingestMemoryCandidates(
+      get().memories,
+      candidates,
+      userId
+    );
+    if (changedItems.length > 0) {
+      set({ memories });
+      persistState(get());
+    }
+    return changedItems;
   },
 
   updateMemory: (id, content, title) => {
@@ -864,7 +894,7 @@ export const useVoxaStore = create<VoxaState>((set, get) => ({
   },
 
   clearAllMemories: () => {
-    set({ memories: [] });
+    set({ memories: [], brainThought: '' });
     persistState(get());
   },
 
@@ -1010,6 +1040,7 @@ export const useVoxaStore = create<VoxaState>((set, get) => ({
       characters: [...SYSTEM_CHARACTERS],
       messages: [],
       memories: [],
+      brainThought: '',
       reminders: [],
       userFiles: [],
       generatedItems: [],

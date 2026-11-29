@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { callAiCodeGen, callAiImage, callAiText } from '../../lib/apiClient';
+import {
+  callAiBrainReflect,
+  callAiCodeGen,
+  callAiImage,
+  callAiText,
+} from '../../lib/apiClient';
 import { useVoxaStore } from '../../store/voxaStore';
 import type { EmotionType } from '../../types/database';
 import { buildSystemPrompt } from '../characters/buildSystemPrompt';
 import { resolveEffectiveVoice } from '../characters/voiceCatalog';
 import { EMOTION_LIST } from '../emotion/emotions';
+import { extractHeuristicMemories } from '../memory/brain';
 import {
   MicCapture16k,
   PcmPlayer24k,
@@ -26,11 +32,15 @@ export function useVoiceSession() {
   const characters = useVoxaStore((s) => s.characters);
   const memories = useVoxaStore((s) => s.memories);
   const messages = useVoxaStore((s) => s.messages);
+  const reminders = useVoxaStore((s) => s.reminders);
   const userSkills = useVoxaStore((s) => s.userSkills);
   const thinkingMode = useVoxaStore((s) => s.thinkingMode);
+  const brainThought = useVoxaStore((s) => s.brainThought);
 
   const addMessage = useVoxaStore((s) => s.addMessage);
   const addMemory = useVoxaStore((s) => s.addMemory);
+  const ingestBrainMemories = useVoxaStore((s) => s.ingestBrainMemories);
+  const setBrainThought = useVoxaStore((s) => s.setBrainThought);
   const addReminder = useVoxaStore((s) => s.addReminder);
   const addGeneratedItem = useVoxaStore((s) => s.addGeneratedItem);
   const setCurrentEmotion = useVoxaStore((s) => s.setCurrentEmotion);
@@ -93,6 +103,58 @@ export function useVoiceSession() {
     cleanupTransport();
     setStatus('idle');
   }, [cleanupTransport]);
+
+  const reflectAndLearn = useCallback(
+    async (userTurnText: string, assistantTurnText: string) => {
+      const heuristic = extractHeuristicMemories(userTurnText);
+      if (heuristic.length > 0) {
+        ingestBrainMemories(heuristic);
+      }
+
+      const recentTurns = [
+        ...(userTurnText.trim() ? [{ role: 'user', content: userTurnText.trim() }] : []),
+        ...(assistantTurnText.trim()
+          ? [{ role: 'assistant', content: assistantTurnText.trim() }]
+          : []),
+      ];
+      if (recentTurns.length === 0) return;
+
+      try {
+        const state = useVoxaStore.getState();
+        const userName =
+          state.profile.calls_user_by || state.profile.display_name || 'User';
+        const reflection = await callAiBrainReflect({
+          recentTurns,
+          existingMemories: state.memories.slice(0, 30).map((m) => ({
+            category: m.category,
+            title: m.title,
+            content: m.content,
+          })),
+          characterName: activeCharacter.name,
+          userName,
+          thinkingMode: state.thinkingMode,
+        });
+        if (reflection.internalThought) {
+          setBrainThought(reflection.internalThought);
+        }
+        if (reflection.memoriesToSave && reflection.memoriesToSave.length > 0) {
+          const saved = ingestBrainMemories(
+            reflection.memoriesToSave.map((m) => ({
+              ...m,
+              source: 'assistant' as const,
+              characterId: activeCharacter.id,
+            }))
+          );
+          if (saved.length > 0) {
+            showToast(`Brain remembered: ${saved[0].title || saved[0].category}`, 'info');
+          }
+        }
+      } catch {
+        // Non-blocking background reflection: keep voice conversation uninterrupted
+      }
+    },
+    [activeCharacter.id, activeCharacter.name, ingestBrainMemories, setBrainThought, showToast]
+  );
 
   const handleToolCalls = useCallback(
     async (
@@ -246,6 +308,8 @@ export function useVoiceSession() {
         profile,
         memories,
         recentMessages: messages.slice(-20),
+        reminders,
+        brainThought,
         grammarGenderOverride: effectiveVoice.grammarGender,
       });
 
@@ -319,14 +383,16 @@ export function useVoiceSession() {
 
         if (msg.type === 'interrupted') {
           playerRef.current?.stopAll();
-          if (outputBufferRef.current.trim()) {
+          const spokenPartial = outputBufferRef.current.trim();
+          if (spokenPartial) {
             addMessage({
               character_id: activeCharacter.id,
               speaker_name: activeCharacter.name,
               role: 'assistant',
-              content: outputBufferRef.current.trim(),
+              content: spokenPartial,
               emotion: useVoxaStore.getState().currentEmotion,
             });
+            void reflectAndLearn('', spokenPartial);
           }
           outputBufferRef.current = '';
           setLiveOutputPartial('');
@@ -335,26 +401,31 @@ export function useVoiceSession() {
         }
 
         if (msg.type === 'turn_complete') {
-          if (inputBufferRef.current.trim()) {
+          const finalUserText = inputBufferRef.current.trim();
+          const finalAssistantText = outputBufferRef.current.trim();
+          if (finalUserText) {
             addMessage({
               character_id: activeCharacter.id,
               role: 'user',
-              content: inputBufferRef.current.trim(),
+              content: finalUserText,
               emotion: null,
             });
             inputBufferRef.current = '';
             setLiveInputPartial('');
           }
-          if (outputBufferRef.current.trim()) {
+          if (finalAssistantText) {
             addMessage({
               character_id: activeCharacter.id,
               speaker_name: activeCharacter.name,
               role: 'assistant',
-              content: outputBufferRef.current.trim(),
+              content: finalAssistantText,
               emotion: useVoxaStore.getState().currentEmotion,
             });
             outputBufferRef.current = '';
             setLiveOutputPartial('');
+          }
+          if (finalUserText || finalAssistantText) {
+            void reflectAndLearn(finalUserText, finalAssistantText);
           }
           if (isLiveWantedRef.current) {
             setStatus('listening');
@@ -414,6 +485,7 @@ export function useVoiceSession() {
   }, [
     activeCharacter,
     addMessage,
+    brainThought,
     cleanupTransport,
     effectiveVoice.grammarGender,
     effectiveVoice.voiceName,
@@ -421,6 +493,8 @@ export function useVoiceSession() {
     memories,
     messages,
     profile,
+    reflectAndLearn,
+    reminders,
     showToast,
   ]);
 
@@ -481,14 +555,23 @@ export function useVoiceSession() {
         return;
       }
 
+      // Capture explicit user facts locally right away even before upstream reply
+      const immediateHeuristic = extractHeuristicMemories(clean);
+      if (immediateHeuristic.length > 0) {
+        ingestBrainMemories(immediateHeuristic);
+      }
+
       setStatus('thinking');
       setErrorMsg(null);
       try {
+        const latestState = useVoxaStore.getState();
         const sysPrompt = buildSystemPrompt({
           character: activeCharacter,
           profile,
-          memories,
+          memories: latestState.memories,
           recentMessages: messages.slice(-20),
+          reminders: latestState.reminders,
+          brainThought: latestState.brainThought,
           grammarGenderOverride: effectiveVoice.grammarGender,
         });
 
@@ -507,13 +590,31 @@ export function useVoiceSession() {
         const emotion = normalizeEmotion(res.emotion);
         setCurrentEmotion(emotion);
 
-        if (res.memoryToSave && res.memoryToSave.trim()) {
-          addMemory({
-            category: 'note',
-            title: 'Remembered',
-            content: res.memoryToSave.trim(),
-            source: 'assistant',
-          });
+        if (res.internalThought?.trim()) {
+          setBrainThought(res.internalThought);
+        }
+
+        const aiMemoryCandidates =
+          res.memoriesToSave && res.memoriesToSave.length > 0
+            ? res.memoriesToSave
+            : res.memoryToSave && res.memoryToSave.trim()
+              ? [{ category: 'note' as const, title: 'Remembered', content: res.memoryToSave.trim() }]
+              : [];
+
+        if (aiMemoryCandidates.length > 0) {
+          const saved = ingestBrainMemories(
+            aiMemoryCandidates.map((m) => ({
+              ...m,
+              source: 'assistant' as const,
+              characterId: activeCharacter.id,
+            }))
+          );
+          if (saved.length > 0) {
+            showToast(`Brain remembered: ${saved[0].title || saved[0].category}`, 'info');
+          }
+        } else if (webSearchEnabled && !thinkingMode && res.text) {
+          // Web search turns don't use JSON schema, so reflect asynchronously in background
+          void reflectAndLearn(clean, res.text);
         }
 
         addMessage({
@@ -552,13 +653,14 @@ export function useVoiceSession() {
     },
     [
       activeCharacter,
-      addMemory,
       addMessage,
       effectiveVoice.grammarGender,
       effectiveVoice.voiceName,
-      memories,
+      ingestBrainMemories,
       messages,
       profile,
+      reflectAndLearn,
+      setBrainThought,
       setCurrentEmotion,
       showToast,
       thinkingMode,

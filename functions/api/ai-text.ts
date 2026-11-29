@@ -39,20 +39,38 @@ export const onRequestPost = async ({
     : [];
 
   const promptText =
-    mode === 'roundtable'
-      ? `Active Round-Table Participants:\n${
-          Array.isArray(body?.participants)
-            ? body.participants
-                .map(
-                  (p: { id: string; name: string; vibe: string; personality: string; language_style: string }) =>
-                    `- id="${p.id}", name="${p.name}", vibe="${p.vibe}", style="${p.language_style}", personality="${p.personality}"`
+    mode === 'brain_reflect'
+      ? `Existing Known Memories:\n${
+          Array.isArray(body?.existingMemories)
+            ? body.existingMemories
+                .slice(0, 30)
+                .map((m: { category?: string; title?: string; content?: string }) =>
+                  `- [${m.category || 'note'}] ${m.title ? `${m.title}: ` : ''}${m.content || ''}`
                 )
                 .join('\n')
-            : ''
-        }\n\n${String(body?.prompt || '')}`
-      : mode === 'code_gen'
-        ? `Build a complete, self-contained single-file HTML/CSS/JS web app for:\n${String(body?.prompt || '')}`
-        : String(body?.prompt ?? '');
+            : '(none yet)'
+        }\n\nRecent Conversation Exchange:\n${
+          Array.isArray(body?.recentTurns)
+            ? body.recentTurns
+                .slice(-10)
+                .map((t: { role: string; content: string }) => `${t.role}: ${t.content}`)
+                .join('\n')
+            : String(body?.prompt || '')
+        }`
+      : mode === 'roundtable'
+        ? `Active Round-Table Participants:\n${
+            Array.isArray(body?.participants)
+              ? body.participants
+                  .map(
+                    (p: { id: string; name: string; vibe: string; personality: string; language_style: string }) =>
+                      `- id="${p.id}", name="${p.name}", vibe="${p.vibe}", style="${p.language_style}", personality="${p.personality}"`
+                  )
+                  .join('\n')
+              : ''
+          }\n\n${String(body?.prompt || '')}`
+        : mode === 'code_gen'
+          ? `Build a complete, self-contained single-file HTML/CSS/JS web app for:\n${String(body?.prompt || '')}`
+          : String(body?.prompt ?? '');
 
   const generationConfig: Record<string, unknown> = {};
   if (thinkingMode) {
@@ -60,14 +78,47 @@ export const onRequestPost = async ({
   }
   if (!body?.useWebSearch || thinkingMode) {
     generationConfig.responseMimeType = 'application/json';
-    if (mode === 'roundtable') {
+    if (mode === 'brain_reflect') {
+      generationConfig.responseSchema = {
+        type: 'OBJECT',
+        properties: {
+          internalThought: { type: 'STRING' },
+          memoriesToSave: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                category: { type: 'STRING' },
+                title: { type: 'STRING' },
+                content: { type: 'STRING' },
+              },
+              required: ['category', 'title', 'content'],
+            },
+          },
+        },
+        required: ['internalThought', 'memoriesToSave'],
+      };
+    } else if (mode === 'roundtable') {
       generationConfig.responseSchema = {
         type: 'OBJECT',
         properties: {
           speaker_character_id: { type: 'STRING' },
+          internalThought: { type: 'STRING' },
           text: { type: 'STRING' },
           spokenText: { type: 'STRING' },
           emotion: { type: 'STRING' },
+          memoriesToSave: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                category: { type: 'STRING' },
+                title: { type: 'STRING' },
+                content: { type: 'STRING' },
+              },
+              required: ['category', 'title', 'content'],
+            },
+          },
         },
         required: ['speaker_character_id', 'text', 'emotion'],
       };
@@ -85,12 +136,24 @@ export const onRequestPost = async ({
       generationConfig.responseSchema = {
         type: 'OBJECT',
         properties: {
+          internalThought: { type: 'STRING' },
           reply: { type: 'STRING' },
           spokenText: { type: 'STRING' },
           emotion: { type: 'STRING' },
-          memoryToSave: { type: 'STRING' },
+          memoriesToSave: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                category: { type: 'STRING' },
+                title: { type: 'STRING' },
+                content: { type: 'STRING' },
+              },
+              required: ['category', 'title', 'content'],
+            },
+          },
         },
-        required: ['reply', 'spokenText', 'emotion'],
+        required: ['internalThought', 'reply', 'spokenText', 'emotion', 'memoriesToSave'],
       };
     }
   }
@@ -102,8 +165,16 @@ export const onRequestPost = async ({
     ],
     generationConfig,
   };
-  if (body?.systemInstruction) {
-    payload.systemInstruction = { parts: [{ text: String(body.systemInstruction) }] };
+  if (body?.systemInstruction || mode === 'brain_reflect') {
+    payload.systemInstruction = {
+      parts: [
+        {
+          text:
+            String(body?.systemInstruction || '') ||
+            'You are the autonomous cognitive brain of VOXA. Reflect independently and continuously curate personal memories without duplicates.',
+        },
+      ],
+    };
   }
   if (body?.useWebSearch && !thinkingMode && mode === 'chat') {
     payload.tools = [{ googleSearch: {} }];
@@ -130,12 +201,19 @@ export const onRequestPost = async ({
   if (mode === 'chat' && !body?.useWebSearch) {
     try {
       const parsed = JSON.parse(rawText.trim());
+      const memoriesToSave = Array.isArray(parsed.memoriesToSave)
+        ? parsed.memoriesToSave
+        : parsed.memoryToSave
+          ? [{ category: 'note', title: 'Remembered', content: String(parsed.memoryToSave) }]
+          : [];
       return Response.json(
         {
           text: parsed.reply ?? rawText,
           spokenText: parsed.spokenText || parsed.reply || rawText,
+          internalThought: parsed.internalThought || '',
           emotion: parsed.emotion ?? 'calm',
-          memoryToSave: parsed.memoryToSave || null,
+          memoriesToSave,
+          memoryToSave: memoriesToSave[0]?.content || null,
           sources: [],
           modelUsed: model,
         },
@@ -146,7 +224,7 @@ export const onRequestPost = async ({
     }
   }
 
-  if (mode === 'roundtable' || mode === 'code_gen') {
+  if (mode === 'roundtable' || mode === 'code_gen' || mode === 'brain_reflect') {
     try {
       return Response.json(JSON.parse(rawText.trim()), { headers });
     } catch {
