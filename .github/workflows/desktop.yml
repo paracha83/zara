@@ -1,0 +1,60 @@
+name: Zara Windows Desktop
+
+on:
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "src/**"
+      - "functions/**"
+      - "src-tauri/**"
+      - "package.json"
+      - "vite.config.ts"
+      - ".github/workflows/desktop.yml"
+  push:
+    branches: ["main"]
+    paths:
+      - "src/**"
+      - "functions/**"
+      - "src-tauri/**"
+      - "package.json"
+      - "vite.config.ts"
+      - ".github/workflows/desktop.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install frontend dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build installer and publish desktop release
+        if: github.event_name == 'push'
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: .
+          args: --bundles nsis
+          tagName: zara-desktop-${{ github.run_number }}
+          releaseName: Zara Desktop ${{ github.run_number }}
+          releaseBody: "Windows installer for Zara AI Assistant. Download the .exe setup file, install it, then enable Start with Windows in Zara Settings."
+          releaseDraft: false
+          prerelease: false
+
+      - name: Verify Windows installer build (pull request)
+        if: github.event_name == 'pull_request'
+        run: npm run tauri -- build --bundles nsis
