@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 const MIN_SNAPSHOT_INTERVAL_MS = 3000;
 const MAX_FRAME_WIDTH = 640;
@@ -14,6 +14,14 @@ export function useCameraAwareness() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const lastSnapshotAtRef = useRef(0);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    const stream = streamRef.current;
+    if (!isEnabled || !video || !stream) return;
+    video.srcObject = stream;
+    void video.play().catch(() => undefined);
+  }, [isEnabled]);
 
   const stopCameraAwareness = useCallback(() => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
