@@ -42,7 +42,7 @@ export const onRequestPost=async({request,env}:{request:Request;env:Env})=>{
     expires_after:{anchor:"created_at",seconds:600},
     session:{
      type:"realtime",model:MODEL,
-     instructions:instructions+"\n\nSpeak in natural everyday Pakistani Urdu when the user speaks Urdu, and understand Urdu script, Roman Urdu, and English. Use locally natural Urdu pronunciation and the right feminine or masculine grammar for your character. Sound warm, emotionally expressive and conversational, never like a formal announcer. Be truthful that you are an AI.",
+     instructions:instructions+"\n\nSpeak in natural everyday Pakistani Urdu when the user speaks Urdu, and understand Urdu script, Roman Urdu, and English. Use locally natural Urdu pronunciation and the right feminine or masculine grammar for your character. Sound warm, emotionally expressive and conversational, never like a formal announcer. Be truthful that you are an AI. When a camera snapshot is attached, use it only as visual context for the user's current question. State uncertainty when details are unclear; do not infer a person's identity or sensitive traits.",
      output_modalities:["audio"],
      audio:{
       input:{transcription:{model:"gpt-live-transcribe",languages:["ur"]},noise_reduction:{type:"near_field"},turn_detection:{type:"server_vad",threshold:0.5,prefix_padding_ms:300,silence_duration_ms:550}},

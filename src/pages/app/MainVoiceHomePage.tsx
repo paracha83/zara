@@ -36,6 +36,11 @@ export function MainVoiceHomePage() {
     startSession,
     stopSession,
     sendTextTurn,
+    cameraEnabled,
+    cameraError,
+    cameraVideoRef,
+    startCameraAwareness,
+    stopCameraAwareness,
   } = useVoiceSession();
 
   const [transcriptOpen, setTranscriptOpen] = useState(true);
@@ -53,6 +58,14 @@ export function MainVoiceHomePage() {
       stopSession();
     } else {
       void startSession();
+    }
+  };
+
+  const handleCameraClick = () => {
+    if (cameraEnabled) {
+      stopCameraAwareness();
+    } else {
+      void startCameraAwareness();
     }
   };
 
@@ -267,6 +280,48 @@ export function MainVoiceHomePage() {
                 {isListeningOrSpeaking ? 'stop' : 'mic'}
               </span>
             </button>
+
+            <div className="flex flex-col items-center gap-1">
+              <button
+                type="button"
+                onClick={handleCameraClick}
+                aria-pressed={cameraEnabled}
+                className={`inline-flex items-center gap-2 px-gutter-md py-1.5 border font-label text-label-sm uppercase transition-colors ${
+                  cameraEnabled
+                    ? 'border-error text-error bg-error/10'
+                    : 'border-outline-variant text-on-surface-variant hover:border-primary hover:text-primary'
+                }`}
+              >
+                <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                  {cameraEnabled ? 'videocam_off' : 'videocam'}
+                </span>
+                {cameraEnabled ? 'Turn Camera Off' : 'Enable Camera Awareness'}
+              </button>
+              <p className="font-body text-label-sm text-on-surface-variant text-center">
+                {cameraEnabled
+                  ? 'Camera is on. Zara shares a still frame when you speak.'
+                  : 'Camera stays off until you turn it on.'}
+              </p>
+            </div>
+
+            <div className={cameraEnabled ? 'relative w-full max-w-xs overflow-hidden border border-error/70 bg-surface-container' : 'hidden'}>
+              <video
+                ref={cameraVideoRef}
+                autoPlay
+                muted
+                playsInline
+                aria-label="Camera preview"
+                className="aspect-video w-full object-cover"
+              />
+              <span className="absolute bottom-2 left-2 px-2 py-1 bg-surface/90 text-error font-label text-label-sm uppercase">
+                Camera active · snapshots only
+              </span>
+            </div>
+            {cameraError && (
+              <p className="font-body text-body-sm text-error text-center max-w-md" role="alert">
+                {cameraError}
+              </p>
+            )}
 
             <div className="flex items-center gap-gutter-sm">
               <span

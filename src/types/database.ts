@@ -33,6 +33,7 @@ export interface Profile {
   listening_mode: ListeningMode;
   noise_filter: boolean;
   wake_word_enabled?: boolean;
+  launch_at_startup?: boolean;
   ui_language: LanguageStyle;
   voice_speed: number;
   volume: number;

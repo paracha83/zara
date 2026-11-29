@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { isTauri } from '@tauri-apps/api/core';
 import { useNavigate } from 'react-router-dom';
 import { useVoxaStore } from '../../store/voxaStore';
 import type { GlobalGender, LanguageStyle } from '../../types/database';
@@ -19,6 +20,22 @@ export function SettingsPanel() {
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [desktopAvailable, setDesktopAvailable] = useState(false);
+  const [autostartEnabled, setAutostartEnabled] = useState(false);
+  const [autostartBusy, setAutostartBusy] = useState(false);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let cancelled = false;
+    setDesktopAvailable(true);
+    void import('@tauri-apps/plugin-autostart')
+      .then(async ({ isEnabled }) => {
+        const enabled = await isEnabled();
+        if (!cancelled) setAutostartEnabled(enabled);
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
 
   const activeChar =
     characters.find((c) => c.id === profile.active_character_id) || characters[0];
@@ -33,6 +50,27 @@ export function SettingsPanel() {
     a.click();
     URL.revokeObjectURL(url);
     showToast('Exported VOXA data JSON', 'success');
+  };
+
+  const handleToggleAutostart = async () => {
+    if (!desktopAvailable || autostartBusy) return;
+    setAutostartBusy(true);
+    try {
+      const plugin = await import('@tauri-apps/plugin-autostart');
+      if (autostartEnabled) await plugin.disable();
+      else await plugin.enable();
+      const enabled = await plugin.isEnabled();
+      setAutostartEnabled(enabled);
+      updateProfileSettings({ launch_at_startup: enabled });
+      showToast(
+        enabled ? 'Zara will open when you sign in.' : 'Zara startup launch is disabled.',
+        'success',
+      );
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not update startup settings.', 'error');
+    } finally {
+      setAutostartBusy(false);
+    }
   };
 
   const handleDeleteAccount = () => {
@@ -218,6 +256,45 @@ export function SettingsPanel() {
               />
             </button>
           </div>
+        </section>
+
+        {/* Desktop startup */}
+        <section className="bg-surface-container-low border border-outline-variant p-gutter-lg rounded-sm flex flex-col gap-gutter-md">
+          <h2 className="font-label text-label-md text-accent-settings uppercase">
+            Desktop &amp; Startup
+          </h2>
+          <div className="flex items-center justify-between gap-gutter-md">
+            <div className="flex flex-col gap-1">
+              <span className="font-body text-body-md text-on-surface">
+                Launch Zara when I sign in
+              </span>
+              <span className="font-body text-body-sm text-on-surface-variant">
+                Opens the desktop app after Windows starts and you sign in.
+              </span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autostartEnabled}
+              aria-label="Launch Zara at system startup"
+              disabled={!desktopAvailable || autostartBusy}
+              onClick={() => void handleToggleAutostart()}
+              className={`inline-flex shrink-0 items-center w-11 h-6 rounded-full p-0.5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                autostartEnabled
+                  ? 'bg-accent-settings justify-end'
+                  : 'bg-surface-container border border-outline-variant justify-start'
+              }`}
+            >
+              <span className={`w-5 h-5 rounded-full ${
+                autostartEnabled ? 'bg-on-primary' : 'bg-on-surface-variant'
+              }`} />
+            </button>
+          </div>
+          <p className="font-body text-body-sm text-on-surface-variant">
+            {desktopAvailable
+              ? 'You control this setting. The camera and microphone remain off until you enable them.'
+              : 'Install the Zara Windows desktop app to enable automatic startup. The browser version cannot register itself with Windows.'}
+          </p>
         </section>
 
         {/* Language & Emotions */}

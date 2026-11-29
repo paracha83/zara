@@ -14,6 +14,7 @@ import { resolveEffectiveVoice } from '../characters/voiceCatalog';
 import { EMOTION_LIST } from '../emotion/emotions';
 import { extractHeuristicMemories } from '../memory/brain';
 import { playVoiceClip, stopActiveTtsAudio } from './audioClient';
+import { useCameraAwareness } from '../vision/useCameraAwareness';
 
 export type VoiceSessionStatus = 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking' | 'error';
 const VALID_EMOTIONS = new Set(EMOTION_LIST.map((item) => item.id));
@@ -43,6 +44,7 @@ export function useVoiceSession() {
   const addGeneratedItem = useVoxaStore((s) => s.addGeneratedItem);
   const setCurrentEmotion = useVoxaStore((s) => s.setCurrentEmotion);
   const showToast = useVoxaStore((s) => s.showToast);
+  const camera = useCameraAwareness();
 
   const activeCharacter =
     characters.find((c) => c.id === profile.active_character_id) ||
@@ -70,6 +72,7 @@ export function useVoiceSession() {
 
   const cleanupTransport = useCallback(() => {
     liveWantedRef.current = false;
+    camera.stopCameraAwareness();
     if (channelRef.current) {
       try { channelRef.current.close(); } catch { /* already closed */ }
       channelRef.current = null;
@@ -95,7 +98,7 @@ export function useVoiceSession() {
     setAudioLevel(0);
     setLiveInputPartial('');
     setLiveOutputPartial('');
-  }, []);
+  }, [camera.stopCameraAwareness]);
 
   const stopSession = useCallback(() => {
     hasErrorRef.current = false;
@@ -259,6 +262,7 @@ export function useVoiceSession() {
       case 'session.updated':
         return;
       case 'input_audio_buffer.speech_started':
+        camera.sendCameraSnapshot(channel);
         setStatus('listening');
         return;
       case 'conversation.item.input_audio_transcription.delta':
@@ -304,7 +308,7 @@ export function useVoiceSession() {
       default:
         return;
     }
-  }, [cleanupTransport, finishTurn, handleToolCalls, showToast]);
+  }, [camera.sendCameraSnapshot, cleanupTransport, finishTurn, handleToolCalls, showToast]);
 
   const startSession = useCallback(async () => {
     if (liveWantedRef.current) return;
@@ -566,5 +570,10 @@ export function useVoiceSession() {
     startSession,
     stopSession,
     sendTextTurn,
+    cameraEnabled: camera.isEnabled,
+    cameraError: camera.error,
+    cameraVideoRef: camera.videoRef,
+    startCameraAwareness: camera.startCameraAwareness,
+    stopCameraAwareness: camera.stopCameraAwareness,
   };
 }

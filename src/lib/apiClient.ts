@@ -1,11 +1,13 @@
 import { supabase } from './supabase';
+
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 async function getAuthHeaders():Promise<Record<string,string>>{
  const headers:Record<string,string>={'Content-Type':'application/json'};
  if(supabase){const {data}=await supabase.auth.getSession();const token=data.session?.access_token;if(token)headers.Authorization='Bearer '+token;}
  return headers;
 }
 async function postJson<T>(url:string,body:unknown):Promise<T>{
- const response=await fetch(url,{method:'POST',headers:await getAuthHeaders(),body:JSON.stringify(body)});
+ const response=await fetch(API_BASE_URL + url,{method:'POST',headers:await getAuthHeaders(),body:JSON.stringify(body)});
  const data=await response.json().catch(()=>({}));
  if(!response.ok)throw new Error(data?.error||'Request failed ('+response.status+')');
  return data as T;
