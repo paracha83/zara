@@ -20,12 +20,14 @@ export const onRequestPost=async({request,env}:{request:Request;env:Env})=>{
   const headers=corsHeaders(env,request.headers.get("Origin"),request.url);
   if(!isAllowedOrigin(request,env))return Response.json({error:"Origin is not allowed."},{status:403,headers});
   const user=await verifySupabaseJwt(request,env);if(env.SUPABASE_URL&&!user)return Response.json({error:"Unauthorized"},{status:401,headers});
-  const quota=await incrementUsageCounter(env,request,"tts_calls",1);
-  if(!quota.allowed)return Response.json({error:"Voice generation limit reached."},{status:429,headers:{...headers,"Retry-After":String(quota.retryAfter)}});
+  const declaredLength=Number(request.headers.get("Content-Length")||0);
+  if(declaredLength>32_000)return Response.json({error:"TTS request is too large."},{status:413,headers});
   const body=await request.json().catch(()=>null) as Record<string,unknown>|null;
   const text=String(body?.text||"").trim();
   if(!text)return Response.json({error:"Text is required for TTS."},{status:400,headers});
   if(text.length>5000)return Response.json({error:"TTS text is too long (maximum 5,000 characters)."},{status:413,headers});
+  const quota=await incrementUsageCounter(env,request,"tts_calls",1);
+  if(!quota.allowed)return Response.json({error:"Voice generation limit reached."},{status:429,headers:{...headers,"Retry-After":String(quota.retryAfter)}});
   const voice=VOICES.has(String(body?.voiceName||""))?String(body?.voiceName):"Kore";
   const language=String(body?.languageStyle||"mix").toLowerCase();
   const pace=(Number(body?.speakingSpeed)||1)<0.92?"Speak slowly and calmly with thoughtful pauses.":(Number(body?.speakingSpeed)||1)>1.08?"Speak briskly and clearly, but naturally.":"Use a natural conversational pace.";
