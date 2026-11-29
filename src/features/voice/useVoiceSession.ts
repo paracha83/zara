@@ -365,6 +365,80 @@ export function useVoiceSession() {
       });
       if (!liveWantedRef.current) return;
 
+      if (config.transport === 'workers-ai') {
+        if (typeof MediaRecorder === 'undefined') {
+          throw new Error('This browser does not support microphone recording required for Cloudflare voice mode. Use an updated Chrome or install the Zara desktop app.');
+        }
+        signatureRef.current = [activeCharacter.id, effectiveVoice.voiceName, effectiveVoice.grammarGender, 'workers-ai'].join(':');
+        const audioContext = new AudioContext();
+        await audioContext.resume();
+        const source = audioContext.createMediaStreamSource(micStream);
+        const analyser = audioContext.createAnalyser();
+        analyser.fftSize = 1024;
+        source.connect(analyser);
+        const mute = audioContext.createGain();
+        mute.gain.value = 0;
+        analyser.connect(mute);
+        mute.connect(audioContext.destination);
+        workersAudioContextRef.current = audioContext;
+        workersFallbackActiveRef.current = true;
+        let recorder: MediaRecorder | null = null;
+        let chunks: BlobPart[] = [];
+        let recordingStartedAt = 0;
+        let quietSince = 0;
+        const sample = new Float32Array(analyser.fftSize);
+        const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+          ? 'audio/webm;codecs=opus'
+          : MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
+        const beginRecording = () => {
+          if (!workersFallbackActiveRef.current || workersProcessingRef.current || recorder) return;
+          const next = new MediaRecorder(micStream, mimeType ? { mimeType } : undefined);
+          recorder = next;
+          workersRecorderRef.current = next;
+          chunks = [];
+          recordingStartedAt = Date.now();
+          quietSince = 0;
+          next.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+          next.onerror = () => { setErrorMsg('Microphone recording failed. Check Windows microphone privacy settings.'); setStatus('error'); };
+          next.onstop = () => {
+            const blob = new Blob(chunks, { type: next.mimeType || 'audio/webm' });
+            chunks = [];
+            if (recorder === next) recorder = null;
+            if (workersRecorderRef.current === next) workersRecorderRef.current = null;
+            if (!workersFallbackActiveRef.current || blob.size < 1200) return;
+            const process = processVoiceTurnRef.current;
+            if (process) void process(blob);
+          };
+          next.start(250);
+          setStatus('listening');
+        };
+        const stopRecording = () => {
+          if (recorder && recorder.state !== 'inactive') { try { recorder.stop(); } catch { /* already stopped */ } }
+        };
+        const monitor = () => {
+          if (!workersFallbackActiveRef.current) return;
+          analyser.getFloatTimeDomainData(sample);
+          let sum = 0;
+          for (let i = 0; i < sample.length; i++) sum += sample[i] * sample[i];
+          const rms = Math.sqrt(sum / sample.length);
+          setAudioLevel(Math.min(1, rms * 8));
+          if (!recorder && rms > 0.022 && !workersProcessingRef.current) {
+            beginRecording();
+          } else if (recorder) {
+            if (rms < 0.012) {
+              if (!quietSince) quietSince = Date.now();
+              if (Date.now() - quietSince > 900 && Date.now() - recordingStartedAt > 650) stopRecording();
+            } else { quietSince = 0; }
+            if (Date.now() - recordingStartedAt > 12000) stopRecording();
+          }
+          workersFrameRef.current = window.requestAnimationFrame(monitor);
+        };
+        workersFrameRef.current = window.requestAnimationFrame(monitor);
+        setStatus('listening');
+        showToast('Zara voice is ready using Cloudflare AI. Speak naturally, then pause for a reply.', 'success');
+        return;
+      }
+
       const peer = new RTCPeerConnection();
       peerRef.current = peer;
       micStream.getTracks().forEach((track) => peer.addTrack(track, micStream));
