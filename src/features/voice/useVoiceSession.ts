@@ -533,7 +533,7 @@ export function useVoiceSession() {
 
   useEffect(() => () => stopSession(), [stopSession]);
 
-  const sendTextTurn = useCallback(async (text: string, speakResponse = false) => {
+  const sendTextTurn = useCallback(async (text: string, speakResponse = false, visualContext?: string) => {
     const clean = text.trim();
     if (!clean) return;
 
@@ -581,7 +581,7 @@ export function useVoiceSession() {
       });
       const result = await callAiText({
         mode: 'chat',
-        prompt: clean,
+        prompt: visualContext ? clean + '\n\nCamera context (the user explicitly enabled camera awareness): ' + visualContext : clean,
         systemInstruction,
         history: messages.slice(-12).map((message) => ({ role: message.role, content: message.content })),
         thinkingMode,
@@ -650,6 +650,38 @@ export function useVoiceSession() {
     webSearchEnabled,
   ]);
 
+  processVoiceTurnRef.current = async (audio: Blob) => {
+    if (!workersFallbackActiveRef.current || workersProcessingRef.current) return;
+    workersProcessingRef.current = true;
+    setStatus('thinking');
+    setErrorMsg(null);
+    try {
+      const transcription = await callAiVoiceTurn(audio);
+      const spokenText = transcription.text.trim();
+      if (!spokenText || !workersFallbackActiveRef.current) return;
+      setLiveInputPartial(spokenText);
+      let visualContext: string | undefined;
+      const snapshot = camera.captureSnapshot();
+      if (snapshot && workersFallbackActiveRef.current) {
+        try {
+          const vision = await callAiVision(snapshot, 'The user just said: ' + spokenText.slice(0, 800) + '. Describe only visible details that help answer the utterance. Do not identify people or infer sensitive traits. Reply in Pakistani Urdu or the same language as the user.');
+          visualContext = vision.text;
+        } catch (visionError) {
+          console.warn('Zara camera context was unavailable:', visionError);
+        }
+      }
+      if (workersFallbackActiveRef.current) await sendTextTurn(spokenText, true, visualContext);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Cloudflare voice turn failed.';
+      setErrorMsg(message);
+      setStatus('listening');
+      showToast(message, 'error');
+    } finally {
+      workersProcessingRef.current = false;
+      if (workersFallbackActiveRef.current) setStatus('listening');
+      setLiveInputPartial('');
+    }
+  };
   return {
     activeCharacter,
     effectiveVoice,
