@@ -175,6 +175,56 @@ export function stopActiveTtsAudio() {
   }
 }
 
+async function playBrowserVoice(params: {
+  text: string;
+  languageStyle: string;
+  speakingSpeed: number;
+  volume: number;
+  onStart?: () => void;
+  onLevel?: (level: number) => void;
+  onEnd?: () => void;
+}): Promise<boolean> {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+    return false;
+  }
+  const language = params.languageStyle.toLowerCase();
+  const utterance = new SpeechSynthesisUtterance(params.text);
+  utterance.lang = language === 'english' ? 'en-PK' : language === 'hindi' ? 'hi-IN' : 'ur-PK';
+  utterance.rate = Math.max(0.75, Math.min(1.5, params.speakingSpeed || 1));
+  utterance.volume = Math.max(0, Math.min(1, params.volume));
+  const voices = window.speechSynthesis.getVoices();
+  const prefixes = language === 'english'
+    ? ['en-PK', 'en-IN', 'en-GB', 'en-US']
+    : language === 'hindi'
+      ? ['hi-IN', 'ur-PK', 'ur']
+      : ['ur-PK', 'ur', 'hi-IN', 'en-PK'];
+  const preferred = voices.find((voice) => prefixes.some((prefix) => voice.lang.toLowerCase() === prefix.toLowerCase()))
+    || voices.find((voice) => prefixes.some((prefix) => voice.lang.toLowerCase().startsWith(prefix.toLowerCase().slice(0, 2))));
+  if (preferred) utterance.voice = preferred;
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      params.onLevel?.(0);
+      params.onEnd?.();
+      resolve(ok);
+    };
+    utterance.onstart = () => {
+      params.onStart?.();
+      params.onLevel?.(0.28);
+    };
+    utterance.onend = () => finish(true);
+    utterance.onerror = () => finish(false);
+    try {
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      finish(false);
+    }
+  });
+}
+
 export async function playVoiceClip(params: {
   text: string;
   voiceName: string;
@@ -208,6 +258,14 @@ export async function playVoiceClip(params: {
       languageStyle,
       speakingSpeed,
     });
+    if (res.browserFallback || !res.audioBase64 || !res.mimeType) {
+      const browserPlayed = await playBrowserVoice({
+        text, languageStyle, speakingSpeed, volume, onStart, onLevel, onEnd,
+      });
+      return browserPlayed
+        ? { usedServerTts: false }
+        : { usedServerTts: false, error: 'No Urdu/English speech voice is installed in this browser or Windows.' };
+    }
     const audio = new Audio(`data:${res.mimeType};base64,${res.audioBase64}`);
     audio.volume = Math.max(0, Math.min(1, volume));
     audio.playbackRate = Math.max(0.75, Math.min(1.5, speakingSpeed || 1.0));
@@ -231,10 +289,15 @@ export async function playVoiceClip(params: {
     if (meterTimer !== null) window.clearInterval(meterTimer);
     onLevel?.(0);
     onEnd?.();
-    return {
-      usedServerTts: false,
-      error: err instanceof Error ? err.message : 'TTS playback unavailable',
-    };
+    const browserPlayed = await playBrowserVoice({
+      text, languageStyle, speakingSpeed, volume, onStart, onLevel, onEnd,
+    }).catch(() => false);
+    return browserPlayed
+      ? { usedServerTts: false }
+      : {
+          usedServerTts: false,
+          error: err instanceof Error ? err.message : 'TTS playback unavailable',
+        };
   }
 }
 
