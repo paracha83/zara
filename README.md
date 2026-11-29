@@ -2,6 +2,21 @@
 
 Zara is a React + Vite voice companion deployed on Cloudflare Pages. Live voice uses OpenAI Realtime over browser WebRTC and a short-lived client secret minted by a Cloudflare Pages Function.
 
+## Windows desktop installer
+
+Zara can also be packaged as a native Windows desktop app using Tauri 2. The Windows workflow builds a per-user NSIS `.exe` installer and publishes it as a GitHub Release after changes are merged to `main`.
+
+- Install from the latest **Zara Desktop** release in the repository's Releases page.
+- In Zara, open **Settings → Desktop & Startup → Launch Zara when I sign in** to opt in to opening the app after you sign in to Windows. The switch is off by default.
+- Startup only opens the app window. The microphone and camera remain off until you explicitly enable them.
+- For local desktop development: `npm install`, then `npm run tauri -- dev`. To build locally: `npm run tauri -- build --bundles nsis`.
+
+The desktop app calls the hosted Cloudflare Pages API at `https://zara-9vp.pages.dev`. Keep `OPENAI_API_KEY` only as a Cloudflare Pages secret; it is never bundled into the Windows installer.
+
+## Camera awareness and privacy
+
+Camera awareness is optional and off by default. In the live voice screen, choose **Enable Camera Awareness** and grant the operating system's camera permission. A visible camera preview and active indicator appear. When Zara detects a new speech turn, the app can send one reduced-size still image (not a continuous video stream) as context to the OpenAI Realtime session. Camera tracks are stopped when you turn the feature off or stop the voice session. The feature requires the OpenAI Realtime service and a configured `OPENAI_API_KEY`.
+
 ## Required Cloudflare secret for voice
 
 Add `OPENAI_API_KEY` in Cloudflare Dashboard → Workers & Pages → `zara` → Settings → Variables and Secrets → Add → Secret. Configure it for **Production and Preview**. Do not put it in a `VITE_*` variable, GitHub source, or browser code.
