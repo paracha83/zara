@@ -102,6 +102,56 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: E
     });
   }
 
+  const thinkingMode = Boolean(body.thinkingMode) || mode === "code_gen";
+  const model = thinkingMode ? "gemini-3.8-flash" : "gemini-3.5-flash-lite";
+  const baseUrl = (env.CF_AI_GATEWAY_BASE_URL || "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
+  let gateway: URL;
+  try {
+    gateway = new URL(baseUrl);
+  } catch {
+    return Response.json({ error: "AI gateway URL is invalid." }, { status: 500, headers });
+  }
+  if (gateway.protocol !== "https:" || !["generativelanguage.googleapis.com", "gateway.ai.cloudflare.com"].includes(gateway.hostname)) {
+    return Response.json({ error: "AI gateway host is not allowed." }, { status: 500, headers });
+  }
+
+  const history = Array.isArray(body.history)
+    ? body.history.slice(-16).map((item: any) => ({
+        role: item.role === "assistant" ? "model" : "user",
+        parts: [{ text: String(item.content || "").slice(0, 8_000) }],
+      })).filter((item: any) => Boolean(item.parts[0].text))
+    : [];
+
+  let promptText = prompt;
+  if (mode === "brain_reflect") {
+    const existing = Array.isArray(body.existingMemories)
+      ? body.existingMemories.slice(0, 30).map((item: any) =>
+          "- [" + String(item.category || "note") + "] " +
+          (item.title ? String(item.title) + ": " : "") + String(item.content || "").slice(0, 500)
+        ).join("\n")
+      : "(none yet)";
+    const turns = Array.isArray(body.recentTurns)
+      ? body.recentTurns.slice(-10).map((item: any) =>
+          String(item.role || "user") + ": " + String(item.content || "").slice(0, 2_000)
+        ).join("\n")
+      : prompt;
+    promptText = "Existing Known Memories:\n" + existing +
+      "\n\nRecent Conversation Exchange:\n" + turns +
+      "\n\nReflect on useful new or updated facts. Do not invent details or duplicate existing memories.";
+  } else if (mode === "roundtable") {
+    const participants = Array.isArray(body.participants)
+      ? body.participants.slice(0, 8).map((item: any) =>
+          '- id="' + String(item.id || "") + '", name="' + String(item.name || "") +
+          '", vibe="' + String(item.vibe || "") + '", style="' +
+          String(item.language_style || "") + '", personality="' +
+          String(item.personality || "").slice(0, 500) + '"'
+        ).join("\n")
+      : "";
+    promptText = "Active Round-Table Participants:\n" + participants + "\n\n" + prompt;
+  } else if (mode === "code_gen") {
+    promptText = "Build a secure, complete, self-contained single-file HTML/CSS/JS web app for:\n" + prompt;
+  }
+
   if (env.AI) {
     const historyMessages = Array.isArray(body.history)
       ? body.history.slice(-16).map((item: any) => ({
@@ -188,56 +238,6 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: E
 
   if (!env.GEMINI_API_KEY) {
     return Response.json({ error: "AI is not configured. Enable the Cloudflare AI binding or add GEMINI_API_KEY as a fallback secret." }, { status: 503, headers });
-  }
-
-  const thinkingMode = Boolean(body.thinkingMode) || mode === "code_gen";
-  const model = thinkingMode ? "gemini-3.8-flash" : "gemini-3.5-flash-lite";
-  const baseUrl = (env.CF_AI_GATEWAY_BASE_URL || "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
-  let gateway: URL;
-  try {
-    gateway = new URL(baseUrl);
-  } catch {
-    return Response.json({ error: "AI gateway URL is invalid." }, { status: 500, headers });
-  }
-  if (gateway.protocol !== "https:" || !["generativelanguage.googleapis.com", "gateway.ai.cloudflare.com"].includes(gateway.hostname)) {
-    return Response.json({ error: "AI gateway host is not allowed." }, { status: 500, headers });
-  }
-
-  const history = Array.isArray(body.history)
-    ? body.history.slice(-16).map((item: any) => ({
-        role: item.role === "assistant" ? "model" : "user",
-        parts: [{ text: String(item.content || "").slice(0, 8_000) }],
-      })).filter((item: any) => Boolean(item.parts[0].text))
-    : [];
-
-  let promptText = prompt;
-  if (mode === "brain_reflect") {
-    const existing = Array.isArray(body.existingMemories)
-      ? body.existingMemories.slice(0, 30).map((item: any) =>
-          "- [" + String(item.category || "note") + "] " +
-          (item.title ? String(item.title) + ": " : "") + String(item.content || "").slice(0, 500)
-        ).join("\n")
-      : "(none yet)";
-    const turns = Array.isArray(body.recentTurns)
-      ? body.recentTurns.slice(-10).map((item: any) =>
-          String(item.role || "user") + ": " + String(item.content || "").slice(0, 2_000)
-        ).join("\n")
-      : prompt;
-    promptText = "Existing Known Memories:\n" + existing +
-      "\n\nRecent Conversation Exchange:\n" + turns +
-      "\n\nReflect on useful new or updated facts. Do not invent details or duplicate existing memories.";
-  } else if (mode === "roundtable") {
-    const participants = Array.isArray(body.participants)
-      ? body.participants.slice(0, 8).map((item: any) =>
-          '- id="' + String(item.id || "") + '", name="' + String(item.name || "") +
-          '", vibe="' + String(item.vibe || "") + '", style="' +
-          String(item.language_style || "") + '", personality="' +
-          String(item.personality || "").slice(0, 500) + '"'
-        ).join("\n")
-      : "";
-    promptText = "Active Round-Table Participants:\n" + participants + "\n\n" + prompt;
-  } else if (mode === "code_gen") {
-    promptText = "Build a secure, complete, self-contained single-file HTML/CSS/JS web app for:\n" + prompt;
   }
 
   const generationConfig: Record<string, unknown> = {};
