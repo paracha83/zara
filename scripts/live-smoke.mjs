@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 
 const baseUrl = new URL(process.env.ZARA_BASE_URL || 'https://zara-9vp.pages.dev');
 const expectedCommit = process.env.EXPECTED_COMMIT || process.env.GITHUB_SHA || '';
-const timeoutMs = 30_000;
+const expectedBranch = process.env.EXPECTED_BRANCH || 'main';
+const smokeToken = process.env.ZARA_SMOKE_BEARER_TOKEN || '';
+const timeoutMs = 90_000;
+const samplePng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAIAAABMXPacAAACSElEQVR42u3dPU4cQRDFcVPyEXwIR8RO9hDcgMCxD0PsgBv4ECTEjvYQm5I4coCECLABsTP10b8XrbQCvXr/rprtntXOxcPDn0+UpxABAAAQAAAQAAAQAAAQAADQPvo8o4xvP6/+9db991+VnV+0Po7+T+5dSHQF8K7oK2OIpdL/4N8CcJ4ESzGI1dKvxsDHUACSlm2RJtABAABAACTsoYrsyHQAABnLts6BRDMAx8vD7c1pTPrNABwvD48vPsKg2mFcm9PQp/Sf6/rHl77RdwLwYvpvJHF7c/r6+65saQ0AvJr+W1SWQayQ/hn/j32AfUDD5V9ZRa8B20Vf7WJQDsA+q74OhkIA9h84FTCUAJA763MxxOLppxuIxdNPtxHSzzUT0s+1FNLPNRbSz7UX0s81GdLPtRrSzzXsODpZYfnn2g7p55o3gqaPoAF3tTYtQQeM7oAxN3W3K0QHzO2AYd9p2KgcHbDGRoz2BjDyO1VbFKUDjCAACAAAXIGTStMBRhAABAAABAAABAAABAAA1B1A5V8nqVaaDjCCACAAAHAdTipKBxhBAJhCieXogNEjaEwTbFeIDph+ER7QBJuWoAMW+Bjaugm2Nh8zyuhr2whaZifcrgn2MRzzSuplNaYW1sVkzC6vvr1YocjKxmKdUmtaitUKrmYm1iy7jo1YufgKBjzAIVkeYQLAvhg8xCcNQ83Nx5BnSfbdeLd5muq7YDQ69esHYJjckAEAAAIAAAIAAAIAAAIAAAIAAAIAAAIAAAJgtv4CFJvk61BubZoAAAAASUVORK5CYII=';
+const authHeaders = () => smokeToken ? { Authorization: 'Bearer ' + smokeToken } : {};
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -16,7 +20,7 @@ async function request(path, init = {}) {
 let health = null;
 let lastProblem = 'The health endpoint did not return a successful response.';
 
-for (let attempt = 1; attempt <= 30; attempt += 1) {
+for (let attempt = 1; attempt <= 60; attempt += 1) {
   try {
     const response = await request('/api/health', {
       headers: {
@@ -28,7 +32,7 @@ for (let attempt = 1; attempt <= 30; attempt += 1) {
     if (response.ok) {
       const candidate = await response.json();
       const commitMatches = !expectedCommit || candidate.deploymentInfo?.commit === expectedCommit;
-      const branchMatches = !expectedCommit || candidate.deploymentInfo?.branch === 'main';
+      const branchMatches = !expectedCommit || candidate.deploymentInfo?.branch === expectedBranch;
 
       if (candidate.ok && candidate.ai?.configured && candidate.voice?.configured && commitMatches && branchMatches) {
         health = candidate;
@@ -49,11 +53,14 @@ for (let attempt = 1; attempt <= 30; attempt += 1) {
     lastProblem = error instanceof Error ? error.message : String(error);
   }
 
-  if (attempt < 30) await sleep(5_000);
+  if (attempt < 60) await sleep(5_000);
 }
 
-assert.ok(health, 'Production deployment did not become healthy: ' + lastProblem);
-console.log('PASS: /api/health reports the expected production commit and configured AI/voice providers.');
+assert.ok(health, 'Deployment did not become healthy: ' + lastProblem);
+if (health.auth?.required && !smokeToken) {
+  throw new Error('AI routes require Supabase authentication. Add a dedicated ZARA_SMOKE_BEARER_TOKEN GitHub Actions secret.');
+}
+console.log('PASS: /api/health reports the expected deployment commit and configured AI/voice providers.');
 
 // These paths must return the SPA shell directly on a hard refresh.
 for (const path of ['/', '/app', '/onboarding/signup']) {
@@ -96,6 +103,7 @@ for (const test of invalidRequests) {
     headers: {
       Origin: baseUrl.origin,
       'Content-Type': 'application/json',
+      ...authHeaders(),
     },
     body: JSON.stringify(test.body),
   });
@@ -113,6 +121,7 @@ const aiResponse = await request('/api/ai-text', {
   headers: {
     Origin: baseUrl.origin,
     'Content-Type': 'application/json',
+    ...authHeaders(),
   },
   body: JSON.stringify({
     mode: 'chat',
@@ -132,4 +141,94 @@ assert.ok(typeof aiData.spokenText === 'string' && aiData.spokenText.trim(), 'Wo
 assert.equal(aiData.modelUsed, '@cf/google/gemma-4-26b-a4b-it', 'Production chat should use the configured Workers AI model.');
 console.log('PASS: live Workers AI chat returns a non-empty final and spoken response.');
 
-console.log('Zara production smoke test completed successfully.');
+const blockedOrigin = await request('/api/ai-text', {
+  method: 'POST',
+  headers: {
+    Origin: 'https://not-allowed.invalid',
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({ mode: 'chat', prompt: 'This request must be blocked.' }),
+});
+assert.equal(blockedOrigin.status, 403, 'An untrusted browser origin must be rejected.');
+console.log('PASS: untrusted Origin is rejected with HTTP 403.');
+
+console.log('Testing Aura English TTS.');
+const ttsResponse = await request('/api/ai-tts', {
+  method: 'POST',
+  headers: {
+    Origin: baseUrl.origin,
+    'Content-Type': 'application/json',
+    ...authHeaders(),
+  },
+  body: JSON.stringify({
+    text: 'Zara live voice test. Please say hello.',
+    voiceName: 'Kore',
+    languageStyle: 'english',
+    style: 'Warm, natural, friendly female assistant',
+    speakingSpeed: 0.98,
+  }),
+});
+const ttsData = await ttsResponse.json().catch(() => ({}));
+assert.equal(ttsResponse.status, 200, '/api/ai-tts failed (HTTP ' + ttsResponse.status + '): ' + (ttsData.error || 'Unknown error'));
+assert.ok(typeof ttsData.audioBase64 === 'string' && ttsData.audioBase64.length > 100, 'Aura did not return audio bytes.');
+assert.equal(ttsData.mimeType, 'audio/mpeg', 'Aura should return MPEG audio.');
+console.log('PASS: Aura English TTS returned audio.');
+
+console.log('Testing Whisper using the real Aura audio result.');
+const audioBytes = Buffer.from(ttsData.audioBase64, 'base64');
+assert.ok(audioBytes.byteLength > 100, 'Generated audio buffer is empty.');
+const transcriptionResponse = await request('/api/voice-turn', {
+  method: 'POST',
+  headers: {
+    Origin: baseUrl.origin,
+    'Content-Type': 'audio/mpeg',
+    ...authHeaders(),
+  },
+  body: audioBytes,
+});
+const transcription = await transcriptionResponse.json().catch(() => ({}));
+assert.equal(transcriptionResponse.status, 200, '/api/voice-turn failed (HTTP ' + transcriptionResponse.status + '): ' + (transcription.error || 'Unknown error'));
+assert.ok(typeof transcription.text === 'string' && transcription.text.trim().length > 2, 'Whisper returned no transcription.');
+console.log('PASS: Whisper transcribed Aura audio: ' + transcription.text.trim().slice(0, 100));
+
+console.log('Testing Moondream camera snapshot understanding.');
+const visionResponse = await request('/api/ai-vision', {
+  method: 'POST',
+  headers: {
+    Origin: baseUrl.origin,
+    'Content-Type': 'application/json',
+    ...authHeaders(),
+  },
+  body: JSON.stringify({
+    imageDataUrl: samplePng,
+    question: 'What is the main object visible? Answer briefly and describe only visible content.',
+  }),
+});
+const vision = await visionResponse.json().catch(() => ({}));
+assert.equal(visionResponse.status, 200, '/api/ai-vision failed (HTTP ' + visionResponse.status + '): ' + (vision.error || 'Unknown error'));
+assert.ok(typeof vision.text === 'string' && vision.text.trim().length > 2, 'Moondream returned no visible-scene description.');
+assert.ok(String(vision.modelUsed || '').includes('moondream'), 'Unexpected vision model was used.');
+console.log('PASS: Moondream vision: ' + vision.text.trim().slice(0, 100));
+
+console.log('Testing FLUX image generation.');
+const imageResponse = await request('/api/ai-image', {
+  method: 'POST',
+  headers: {
+    Origin: baseUrl.origin,
+    'Content-Type': 'application/json',
+    ...authHeaders(),
+  },
+  body: JSON.stringify({
+    prompt: 'A polished friendly female AI assistant emblem, abstract violet and cyan voice orb, clean premium minimal 3D render, no words or letters.',
+    style: 'premium technology product icon',
+    aspectRatio: '1:1',
+  }),
+});
+const imageResult = await imageResponse.json().catch(() => ({}));
+assert.equal(imageResponse.status, 200, '/api/ai-image failed (HTTP ' + imageResponse.status + '): ' + (imageResult.error || 'Unknown error'));
+assert.ok(typeof imageResult.imageDataUrl === 'string' && imageResult.imageDataUrl.startsWith('data:image/'), 'FLUX returned no image data URL.');
+assert.ok(imageResult.imageDataUrl.length > 2_000, 'FLUX image payload is unexpectedly small.');
+assert.ok(String(imageResult.modelUsed || '').includes('flux'), 'Unexpected image model was used.');
+console.log('PASS: FLUX generated an image (' + imageResult.imageDataUrl.length + ' data-URL characters).');
+
+console.log('Zara end-to-end live smoke test completed successfully.');
