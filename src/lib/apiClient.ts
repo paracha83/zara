@@ -129,9 +129,12 @@ export async function callAiImage(payload: {
 }
 
 export async function getLiveTokenConfig(): Promise<{
-  mode: string;
-  wsPath: string;
+  token: string;
+  expiresIn: number;
+  sessionExpiresIn: number;
   model: string;
+  websocketUrl: string;
+  voices: { female: string[]; male: string[] };
 }> {
   return postJson('/api/live-token', {});
 }

@@ -1,7 +1,7 @@
 {
-  "name": "react-example",
+  "name": "zara-voice-assistant",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -9,11 +9,10 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "tsx --test src/features/characters/*.test.ts src/features/memory/*.test.ts src/features/onboarding/*.test.ts"
   },
-  "engines": {
-    "node": ">=20.0.0"
-  },
+  "engines": { "node": ">=20.0.0" },
   "dependencies": {
     "@google/genai": "^3.6.1",
     "@supabase/supabase-js": "^2.119.2",

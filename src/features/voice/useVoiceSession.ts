@@ -4,6 +4,7 @@ import {
   callAiCodeGen,
   callAiImage,
   callAiText,
+  getLiveTokenConfig,
 } from '../../lib/apiClient';
 import { useVoxaStore } from '../../store/voxaStore';
 import type { EmotionType } from '../../types/database';
@@ -282,7 +283,14 @@ export function useVoiceSession() {
       }
 
       if (ws.readyState === WebSocket.OPEN && responses.length > 0) {
-        ws.send(JSON.stringify({ type: 'tool_response', responses }));
+        ws.send(JSON.stringify({
+          toolResponse: {
+            functionResponses: responses.map((item) => ({
+              ...item,
+              response: { result: item.response },
+            })),
+          },
+        }));
       }
     },
     [addGeneratedItem, addMemory, addReminder, setCurrentEmotion, showToast]
@@ -299,8 +307,11 @@ export function useVoiceSession() {
         playerRef.current = new PcmPlayer24k();
       }
 
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${protocol}//${window.location.host}/ws/live`);
+      const liveConfig = await getLiveTokenConfig();
+      if (!isLiveWantedRef.current) return;
+      const ws = new WebSocket(
+        liveConfig.websocketUrl + '?access_token=' + encodeURIComponent(liveConfig.token)
+      );
       wsRef.current = ws;
 
       const sysPrompt = buildSystemPrompt({
@@ -316,146 +327,114 @@ export function useVoiceSession() {
       const sig = `${activeCharacter.id}:${effectiveVoice.voiceName}:${effectiveVoice.grammarGender}`;
       activeSignatureRef.current = sig;
 
-      ws.onopen = async () => {
-        ws.send(
-          JSON.stringify({
-            type: 'init',
-            voiceName: effectiveVoice.voiceName,
-            systemInstruction: sysPrompt,
-          })
-        );
+      ws.onopen = () => {
+        ws.send(JSON.stringify({
+          setup: {
+            model: `models/${liveConfig.model}`,
+            responseModalities: ["AUDIO"],
+            speechConfig: {
+              voiceConfig: { prebuiltVoiceConfig: { voiceName: effectiveVoice.voiceName } },
+            },
+            systemInstruction: { parts: [{ text: sysPrompt }] },
+            inputAudioTranscription: {},
+            outputAudioTranscription: {},
+            tools: [{
+              functionDeclarations: [
+                { name: "set_emotion", description: "Set the assistant emotion for this turn.", parameters: { type: "OBJECT", properties: { emotion: { type: "STRING" } }, required: ["emotion"] } },
+                { name: "save_memory", description: "Save an important user fact or preference.", parameters: { type: "OBJECT", properties: { category: { type: "STRING" }, content: { type: "STRING" } }, required: ["category", "content"] } },
+                { name: "recall_memory", description: "Search saved memories by keyword.", parameters: { type: "OBJECT", properties: { query: { type: "STRING" } }, required: ["query"] } },
+                { name: "create_reminder", description: "Create an in-app reminder.", parameters: { type: "OBJECT", properties: { text: { type: "STRING" }, remind_at: { type: "STRING" } }, required: ["text"] } },
+                { name: "generate_code", description: "Generate a self-contained HTML, CSS and JavaScript app.", parameters: { type: "OBJECT", properties: { title: { type: "STRING" }, prompt: { type: "STRING" } }, required: ["prompt"] } },
+                { name: "generate_image", description: "Generate an image or graphic design.", parameters: { type: "OBJECT", properties: { prompt: { type: "STRING" }, style: { type: "STRING" } }, required: ["prompt"] } },
+              ],
+            }],
+          },
+        }));
       };
 
       ws.onmessage = async (event) => {
-        const msg = JSON.parse(String(event.data));
-        if (msg.type === 'ready') {
+        let msg: Record<string, any>;
+        try { msg = JSON.parse(String(event.data)); }
+        catch {
+          hasErrorRef.current = true;
+          setErrorMsg("Received an invalid response from Gemini Live.");
+          setStatus("error");
+          return;
+        }
+        if (msg.error) {
+          hasErrorRef.current = true;
+          const reason = String(msg.error.message || "Gemini Live reported an error.");
+          setErrorMsg(reason);
+          setStatus("error");
+          showToast(reason, "error");
+          cleanupTransport();
+          return;
+        }
+        if (msg.setupComplete) {
           try {
             const mic = new MicCapture16k();
             micRef.current = mic;
             await mic.start((base64Pcm, rms) => {
               setAudioLevel(rms);
               if (ws.readyState === WebSocket.OPEN) {
-                ws.send(JSON.stringify({ type: 'audio', data: base64Pcm }));
+                ws.send(JSON.stringify({ realtimeInput: { audio: { data: base64Pcm, mimeType: "audio/pcm;rate=16000" } } }));
               }
             }, profile.noise_filter);
-            if (!hasErrorRef.current) {
-              setStatus('listening');
-            }
+            if (!hasErrorRef.current && isLiveWantedRef.current) setStatus("listening");
           } catch (micErr) {
             hasErrorRef.current = true;
             cleanupTransport();
-            setErrorMsg(
-              micErr instanceof Error
-                ? micErr.message
-                : 'Microphone permission denied. You can continue typing below.'
-            );
-            setStatus('error');
+            setErrorMsg(micErr instanceof Error ? micErr.message : "Microphone permission denied. You can continue typing below.");
+            setStatus("error");
           }
           return;
         }
-
-        if (msg.type === 'input_transcript' && msg.text) {
-          inputBufferRef.current += msg.text;
+        const serverContent = msg.serverContent;
+        if (serverContent?.inputTranscription?.text) {
+          inputBufferRef.current += serverContent.inputTranscription.text;
           setLiveInputPartial(inputBufferRef.current);
-          return;
         }
-
-        if (msg.type === 'output_transcript' && msg.text) {
-          outputBufferRef.current += msg.text;
+        if (serverContent?.outputTranscription?.text) {
+          outputBufferRef.current += serverContent.outputTranscription.text;
           setLiveOutputPartial(outputBufferRef.current);
-          setStatus('speaking');
-          return;
+          setStatus("speaking");
         }
-
-        if (msg.type === 'audio' && msg.data) {
-          setStatus('speaking');
-          const speed = (activeCharacter.speaking_speed || 1) * (profile.voice_speed || 1);
-          playerRef.current?.enqueueChunk(
-            msg.data,
-            profile.volume,
-            (lvl) => {
-              setAudioLevel(lvl);
-            },
-            speed
-          );
-          return;
+        for (const part of serverContent?.modelTurn?.parts || []) {
+          if (part.inlineData?.data) {
+            setStatus("speaking");
+            const speed = (activeCharacter.speaking_speed || 1) * (profile.voice_speed || 1);
+            playerRef.current?.enqueueChunk(part.inlineData.data, profile.volume, setAudioLevel, speed);
+          }
         }
-
-        if (msg.type === 'interrupted') {
+        if (serverContent?.interrupted) {
           playerRef.current?.stopAll();
           const spokenPartial = outputBufferRef.current.trim();
           if (spokenPartial) {
-            addMessage({
-              character_id: activeCharacter.id,
-              speaker_name: activeCharacter.name,
-              role: 'assistant',
-              content: spokenPartial,
-              emotion: useVoxaStore.getState().currentEmotion,
-            });
-            void reflectAndLearn('', spokenPartial);
+            addMessage({ character_id: activeCharacter.id, speaker_name: activeCharacter.name, role: "assistant", content: spokenPartial, emotion: useVoxaStore.getState().currentEmotion });
+            void reflectAndLearn("", spokenPartial);
           }
-          outputBufferRef.current = '';
-          setLiveOutputPartial('');
-          setStatus('listening');
-          return;
+          outputBufferRef.current = "";
+          setLiveOutputPartial("");
+          setStatus("listening");
         }
-
-        if (msg.type === 'turn_complete') {
+        if (serverContent?.turnComplete) {
           const finalUserText = inputBufferRef.current.trim();
           const finalAssistantText = outputBufferRef.current.trim();
           if (finalUserText) {
-            addMessage({
-              character_id: activeCharacter.id,
-              role: 'user',
-              content: finalUserText,
-              emotion: null,
-            });
-            inputBufferRef.current = '';
-            setLiveInputPartial('');
+            addMessage({ character_id: activeCharacter.id, role: "user", content: finalUserText, emotion: null });
+            inputBufferRef.current = "";
+            setLiveInputPartial("");
           }
           if (finalAssistantText) {
-            addMessage({
-              character_id: activeCharacter.id,
-              speaker_name: activeCharacter.name,
-              role: 'assistant',
-              content: finalAssistantText,
-              emotion: useVoxaStore.getState().currentEmotion,
-            });
-            outputBufferRef.current = '';
-            setLiveOutputPartial('');
+            addMessage({ character_id: activeCharacter.id, speaker_name: activeCharacter.name, role: "assistant", content: finalAssistantText, emotion: useVoxaStore.getState().currentEmotion });
+            outputBufferRef.current = "";
+            setLiveOutputPartial("");
           }
-          if (finalUserText || finalAssistantText) {
-            void reflectAndLearn(finalUserText, finalAssistantText);
-          }
-          if (isLiveWantedRef.current) {
-            setStatus('listening');
-          }
-          return;
+          if (finalUserText || finalAssistantText) void reflectAndLearn(finalUserText, finalAssistantText);
+          if (isLiveWantedRef.current) setStatus("listening");
         }
-
-        if (msg.type === 'tool_calls' && Array.isArray(msg.calls)) {
-          await handleToolCalls(msg.calls, ws);
-          return;
-        }
-
-        if (msg.type === 'closed') {
-          if (msg.reason) {
-            hasErrorRef.current = true;
-            cleanupTransport();
-            setErrorMsg(String(msg.reason));
-            setStatus('error');
-            showToast(String(msg.reason), 'error');
-          }
-          return;
-        }
-
-        if (msg.type === 'error') {
-          hasErrorRef.current = true;
-          cleanupTransport();
-          const errStr = String(msg.error || 'Voice connection error');
-          setErrorMsg(errStr);
-          setStatus('error');
-          showToast(errStr, 'error');
+        if (msg.toolCall?.functionCalls?.length) {
+          await handleToolCalls(msg.toolCall.functionCalls, ws);
         }
       };
 
@@ -551,7 +530,7 @@ export function useVoiceSession() {
         !thinkingMode
       ) {
         setStatus('thinking');
-        wsRef.current.send(JSON.stringify({ type: 'text', text: clean }));
+        wsRef.current.send(JSON.stringify({ realtimeInput: { text: clean } }));
         return;
       }
 

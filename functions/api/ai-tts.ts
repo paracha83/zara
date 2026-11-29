@@ -1,94 +1,43 @@
-import { corsHeaders, verifySupabaseJwt, type Env } from './_auth';
-import { incrementUsageCounter } from './_usage';
-
-export const onRequestPost = async ({
-  request,
-  env,
-}: {
-  request: Request;
-  env: Env;
-}) => {
-  const headers = corsHeaders(env, request.headers.get('Origin'));
-  const user = await verifySupabaseJwt(request, env);
-  if (env.SUPABASE_URL && !user) {
-    return Response.json({ error: 'Unauthorized' }, { status: 401, headers });
-  }
-  await incrementUsageCounter(env, request.headers.get('Authorization'), 'tts_calls', 1);
-
-  const body = await request.json();
-  const text = String(body?.text ?? '').trim();
-  if (!text) {
-    return Response.json({ error: 'Text is required for TTS.' }, { status: 400, headers });
-  }
-
-  const languageStyle = String(body?.languageStyle || 'urdu');
-  const speedNum = Number(body?.speakingSpeed) || 1.0;
-  const paceCue =
-    speedNum < 0.92
-      ? 'unhurried, calm, thoughtful pacing'
-      : speedNum > 1.08
-        ? 'lively, crisp conversational pacing'
-        : 'natural everyday conversational pacing';
-
-  const defaultUrduVoiceStyle =
-    languageStyle === 'english'
-      ? `Warm, natural, expressive human conversational voice with ${paceCue}`
-      : `Natural native Pakistani Urdu speaker; warm, intimate, realistic human conversational cadence with natural breathing, authentic Urdu phonetics, subtle pauses, and ${paceCue}`;
-  const style = String(body?.style || '').trim()
-    ? `${String(body.style).trim()}. ${defaultUrduVoiceStyle}`
-    : defaultUrduVoiceStyle;
-
-  // TODO: Confirm exact Cloudflare AI Gateway v1alpha Google AI Studio base path for 3.8 TTS models.
-  const baseUrl =
-    env.CF_AI_GATEWAY_BASE_URL ||
-    'https://generativelanguage.googleapis.com/v1alpha';
-
-  const upstream = await fetch(
-    `${baseUrl}/models/gemini-3.8-flash-tts:generateContent`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': env.GEMINI_API_KEY,
-      },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text, speechMetadata: { style } }],
-          },
-        ],
-        generationConfig: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: { voiceName: String(body?.voiceName || 'Kore') },
-            },
-          },
-        },
-      }),
-    }
-  );
-
-  const data = await upstream.json();
-  if (!upstream.ok) {
-    return Response.json(
-      { error: data?.error?.message || 'TTS generation failed' },
-      { status: upstream.status, headers }
-    );
-  }
-
-  const audioBase64 =
-    data?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-  if (!audioBase64) {
-    return Response.json(
-      { error: 'TTS model returned no audio data.' },
-      { status: 502, headers }
-    );
-  }
-
-  return Response.json(
-    { audioBase64, mimeType: 'audio/wav' },
-    { status: 200, headers }
-  );
+import { corsHeaders, isAllowedOrigin, verifySupabaseJwt, type Env } from "./_auth";
+import { incrementUsageCounter } from "./_usage";
+const VOICES=new Set(["Kore","Aoede","Leda","Zephyr","Charon","Puck","Fenrir","Orus"]);
+function wavFromPcmBase64(base64:string,rate=24000):string {
+  const decoded=atob(base64),pcm=new Uint8Array(decoded.length);
+  for(let i=0;i<decoded.length;i++) pcm[i]=decoded.charCodeAt(i);
+  const header=new ArrayBuffer(44),v=new DataView(header);
+  const put=(o:number,s:string)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};
+  const channels=1,bits=16,align=channels*bits/8;
+  put(0,"RIFF");v.setUint32(4,36+pcm.length,true);put(8,"WAVE");put(12,"fmt ");
+  v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,channels,true);
+  v.setUint32(24,rate,true);v.setUint32(28,rate*align,true);v.setUint16(32,align,true);
+  v.setUint16(34,bits,true);put(36,"data");v.setUint32(40,pcm.length,true);
+  const wav=new Uint8Array(44+pcm.length);wav.set(new Uint8Array(header));wav.set(pcm,44);
+  let binary="";for(let i=0;i<wav.length;i+=32768)binary+=String.fromCharCode(...wav.subarray(i,Math.min(i+32768,wav.length)));
+  return btoa(binary);
+}
+export const onRequestOptions=({request,env}:{request:Request;env:Env})=>new Response(null,{status:204,headers:corsHeaders(env,request.headers.get("Origin"),request.url)});
+export const onRequestPost=async({request,env}:{request:Request;env:Env})=>{
+  const headers=corsHeaders(env,request.headers.get("Origin"),request.url);
+  if(!isAllowedOrigin(request,env))return Response.json({error:"Origin is not allowed."},{status:403,headers});
+  if(!env.GEMINI_API_KEY)return Response.json({error:"Voice is not configured. Add GEMINI_API_KEY as a Cloudflare Pages secret."},{status:503,headers});
+  const user=await verifySupabaseJwt(request,env);if(env.SUPABASE_URL&&!user)return Response.json({error:"Unauthorized"},{status:401,headers});
+  const quota=await incrementUsageCounter(env,request,"tts_calls",1);
+  if(!quota.allowed)return Response.json({error:"Voice generation limit reached."},{status:429,headers:{...headers,"Retry-After":String(quota.retryAfter)}});
+  const body=await request.json().catch(()=>null) as Record<string,unknown>|null;
+  const text=String(body?.text||"").trim();
+  if(!text)return Response.json({error:"Text is required for TTS."},{status:400,headers});
+  if(text.length>5000)return Response.json({error:"TTS text is too long (maximum 5,000 characters)."},{status:413,headers});
+  const voice=VOICES.has(String(body?.voiceName||""))?String(body?.voiceName):"Kore";
+  const language=String(body?.languageStyle||"mix").toLowerCase();
+  const pace=(Number(body?.speakingSpeed)||1)<0.92?"Speak slowly and calmly with thoughtful pauses.":(Number(body?.speakingSpeed)||1)>1.08?"Speak briskly and clearly, but naturally.":"Use a natural conversational pace.";
+  const languageHint=language==="english"?"Speak in warm natural English.":language==="urdu"?"Speak in native Pakistani Urdu with natural local pronunciation and intonation.":"Speak in a natural Pakistani Urdu and English conversational mix. Pronounce Urdu naturally.";
+  const input=languageHint+" "+pace+" "+String(body?.style||"").slice(0,250)+"\\nRead this response naturally and conversationally, without adding or omitting words:\\n"+text;
+  const response=await fetch("https://generativelanguage.googleapis.com/v1beta/interactions",{
+    method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},
+    body:JSON.stringify({model:"gemini-3.8-flash-tts",input,response_format:{type:"audio"},generation_config:{speech_config:[{voice}]}}),
+    signal:AbortSignal.timeout(45000)
+  });
+  const data=await response.json().catch(()=>({})) as {output_audio?:{data?:string};error?:{message?:string}};
+  if(!response.ok||!data.output_audio?.data)return Response.json({error:data.error?.message||"Text-to-speech did not return audio."},{status:response.ok?502:response.status,headers});
+  return Response.json({audioBase64:wavFromPcmBase64(data.output_audio.data),mimeType:"audio/wav",voiceName:voice,modelUsed:"gemini-3.8-flash-tts"},{headers});
 };
