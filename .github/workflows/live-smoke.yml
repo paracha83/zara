@@ -1,0 +1,30 @@
+name: Zara Live Smoke
+
+on:
+  workflow_run:
+    workflows: ["Zara Windows Desktop"]
+    branches: ["main"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ZARA_BASE_URL: https://zara-9vp.pages.dev
+      EXPECTED_COMMIT: ${{ github.event.workflow_run.head_sha }}
+      ZARA_SMOKE_BEARER_TOKEN: ${{ secrets.ZARA_SMOKE_BEARER_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run production AI and voice smoke tests
+        run: node scripts/live-smoke.mjs
