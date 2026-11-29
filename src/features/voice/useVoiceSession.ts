@@ -350,14 +350,13 @@ export function useVoiceSession() {
 
       const remoteAudio = document.createElement('audio');
       remoteAudio.autoplay = true;
-      remoteAudio.playsInline = true;
       remoteAudio.style.display = 'none';
       document.body.appendChild(remoteAudio);
       audioRef.current = remoteAudio;
       peer.ontrack = (trackEvent) => {
         remoteAudio.srcObject = trackEvent.streams[0];
         void remoteAudio.play().catch(() => {
-          showToast('The browser blocked audio playback. Tap Start Voice again.', 'warning');
+          showToast('The browser blocked audio playback. Tap Start Voice again.', 'info');
         });
       };
 
