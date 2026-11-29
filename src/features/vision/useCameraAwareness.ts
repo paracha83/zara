@@ -70,37 +70,39 @@ export function useCameraAwareness() {
     }
   }, []);
 
-  const sendCameraSnapshot = useCallback((channel: RTCDataChannel) => {
+  const captureSnapshot = useCallback(() => {
     const stream = streamRef.current;
     const video = videoRef.current;
     if (
       !stream ||
       !video ||
-      channel.readyState !== 'open' ||
       video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA
     ) {
-      return false;
+      return null;
     }
-
     const now = Date.now();
-    if (now - lastSnapshotAtRef.current < MIN_SNAPSHOT_INTERVAL_MS) return false;
-
+    if (now - lastSnapshotAtRef.current < MIN_SNAPSHOT_INTERVAL_MS) return null;
     const sourceWidth = video.videoWidth;
     const sourceHeight = video.videoHeight;
-    if (!sourceWidth || !sourceHeight) return false;
-
+    if (!sourceWidth || !sourceHeight) return null;
     const width = Math.min(sourceWidth, MAX_FRAME_WIDTH);
     const height = Math.max(1, Math.round((sourceHeight / sourceWidth) * width));
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
     const context = canvas.getContext('2d');
-    if (!context) return false;
-
+    if (!context) return null;
     context.drawImage(video, 0, 0, width, height);
     const imageUrl = canvas.toDataURL('image/jpeg', 0.55);
-    if (!imageUrl.startsWith('data:image/jpeg;base64,')) return false;
+    if (!imageUrl.startsWith('data:image/jpeg;base64,')) return null;
+    lastSnapshotAtRef.current = now;
+    return imageUrl;
+  }, []);
 
+  const sendCameraSnapshot = useCallback((channel: RTCDataChannel) => {
+    if (channel.readyState !== 'open') return false;
+    const imageUrl = captureSnapshot();
+    if (!imageUrl) return false;
     try {
       channel.send(JSON.stringify({
         type: 'conversation.item.create',
@@ -120,12 +122,11 @@ export function useCameraAwareness() {
           ],
         },
       }));
-      lastSnapshotAtRef.current = now;
       return true;
     } catch {
       return false;
     }
-  }, []);
+  }, [captureSnapshot]);
 
   return {
     isEnabled,
@@ -134,5 +135,6 @@ export function useCameraAwareness() {
     startCameraAwareness,
     stopCameraAwareness,
     sendCameraSnapshot,
+    captureSnapshot,
   };
 }
