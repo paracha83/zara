@@ -46,7 +46,7 @@ npm run build
 - Live audio: `gemini-3.8-live`
 - Fast text: `gemini-3.5-flash-lite`
 - Deep thinking / code generation: `gemini-3.8-flash`
-- Text-to-speech: `gemini-3.8-flash-tts`
+- Text-to-speech: `gemini-3.1-flash-tts-preview`
 - Image generation: `gemini-3.1-flash-lite-image`
 
 The TTS endpoint wraps returned 24 kHz PCM audio in a valid WAV container before playback.

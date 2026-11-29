@@ -34,10 +34,10 @@ export const onRequestPost=async({request,env}:{request:Request;env:Env})=>{
   const input=languageHint+" "+pace+" "+String(body?.style||"").slice(0,250)+"\\nRead this response naturally and conversationally, without adding or omitting words:\\n"+text;
   const response=await fetch("https://generativelanguage.googleapis.com/v1beta/interactions",{
     method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},
-    body:JSON.stringify({model:"gemini-3.8-flash-tts",input,response_format:{type:"audio"},generation_config:{speech_config:[{voice}]}}),
+    body:JSON.stringify({model:"gemini-3.1-flash-tts-preview",input,response_format:{type:"audio"},generation_config:{speech_config:[{voice}]}}),
     signal:AbortSignal.timeout(45000)
   });
   const data=await response.json().catch(()=>({})) as {output_audio?:{data?:string};error?:{message?:string}};
   if(!response.ok||!data.output_audio?.data)return Response.json({error:data.error?.message||"Text-to-speech did not return audio."},{status:response.ok?502:response.status,headers});
-  return Response.json({audioBase64:wavFromPcmBase64(data.output_audio.data),mimeType:"audio/wav",voiceName:voice,modelUsed:"gemini-3.8-flash-tts"},{headers});
+  return Response.json({audioBase64:wavFromPcmBase64(data.output_audio.data),mimeType:"audio/wav",voiceName:voice,modelUsed:"gemini-3.1-flash-tts-preview"},{headers});
 };
