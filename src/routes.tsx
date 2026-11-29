@@ -1,11 +1,10 @@
 import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { getRouteForOnboardingStep } from './features/onboarding/steps';
-import { LandingPage } from './pages/LandingPage';
 import { useVoxaStore } from './store/voxaStore';
 
-// Keep the public landing page in the first bundle. Load authenticated tools and
-// onboarding screens only when their route is opened.
+// Defer every page until its route is opened so the entry bundle stays small.
+const LandingPage = lazy(() => import('./pages/LandingPage').then((module) => ({ default: module.LandingPage })));
 const CharacterManager = lazy(() => import('./components/panels/CharacterManager').then((module) => ({ default: module.CharacterManager })));
 const MemoryPanel = lazy(() => import('./components/panels/MemoryPanel').then((module) => ({ default: module.MemoryPanel })));
 const SettingsPanel = lazy(() => import('./components/panels/SettingsPanel').then((module) => ({ default: module.SettingsPanel })));
