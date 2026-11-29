@@ -190,28 +190,48 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: E
         messages,
         max_completion_tokens: mode === "code_gen" ? 8_000 : 2_048,
         temperature: mode === "code_gen" ? 0.2 : 0.65,
-        // Gemma 4 enables hidden reasoning by default. Disable it for Zara's
-        // user-facing response path so the completion budget reaches the answer.
-        chat_template_kwargs: { enable_thinking: false },
+        // Keep ordinary replies fast and user-facing. Enable model reasoning only
+        // when the user explicitly selects thinking mode.
+        chat_template_kwargs: { enable_thinking: thinkingMode },
         ...(mode === "chat" && body.useWebSearch
           ? {}
           : { response_format: { type: "json_object" } }),
       });
-      const rawText = typeof result === "string"
+      const rawCandidate = typeof result === "string"
         ? result
-        : String(result?.response || result?.result || result?.choices?.[0]?.message?.content || "");
+        : result?.response ?? result?.result ?? result?.choices?.[0]?.message?.content;
+      const rawText = typeof rawCandidate === "string"
+        ? rawCandidate
+        : rawCandidate == null ? "" : JSON.stringify(rawCandidate);
       if (!rawText.trim()) {
-        return Response.json({ error: "Cloudflare Workers AI returned an empty response." }, { status: 502, headers });
+        // Reasoning-capable models can return private reasoning without a
+        // user-facing message. Never expose that internal reasoning as a reply.
+        return Response.json({ error: "The AI model did not produce a user-facing reply. Please try again." }, { status: 502, headers });
       }
       if (mode === "chat" && !body.useWebSearch) {
         try {
           const parsed = JSON.parse(rawText);
-          const memoriesToSave = Array.isArray(parsed.memoriesToSave) ? parsed.memoriesToSave : [];
+          const reply = String(parsed.reply || parsed.text || "").trim();
+          if (!reply) {
+            return Response.json({ error: "The AI model returned an empty reply. Please try again." }, { status: 502, headers });
+          }
+          const allowedEmotions = new Set(["calm", "happy", "excited", "sad", "caring", "surprised", "serious"]);
+          const emotion = allowedEmotions.has(String(parsed.emotion)) ? String(parsed.emotion) : "calm";
+          const allowedCategories = new Set(["profile", "preference", "date", "note"]);
+          const memoriesToSave = (Array.isArray(parsed.memoriesToSave) ? parsed.memoriesToSave : [])
+            .slice(0, 5)
+            .filter((item: any) => item && typeof item === "object")
+            .map((item: any) => ({
+              category: allowedCategories.has(String(item.category)) ? String(item.category) : "note",
+              title: String(item.title || "").slice(0, 120),
+              content: String(item.content || "").trim().slice(0, 1_000),
+            }))
+            .filter((item: any) => Boolean(item.content));
           return Response.json({
-            text: String(parsed.reply || rawText),
-            spokenText: String(parsed.spokenText || parsed.reply || rawText),
-            internalThought: String(parsed.internalThought || ""),
-            emotion: String(parsed.emotion || "calm"),
+            text: reply.slice(0, 12_000),
+            spokenText: String(parsed.spokenText || reply).trim().slice(0, 12_000),
+            internalThought: String(parsed.internalThought || "").trim().slice(0, 240),
+            emotion,
             memoriesToSave,
             memoryToSave: memoriesToSave[0]?.content || null,
             sources: [],
