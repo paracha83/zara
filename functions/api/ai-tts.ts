@@ -90,7 +90,7 @@ export const onRequestPost=async({request,env}:{request:Request;env:Env})=>{
       }),
       signal:AbortSignal.timeout(45000)
     });
-    const data=await response.json().catch(()=>({})) as {candidates?:Array<{content?:{parts?:Array<{inlineData?:{data?:string;mimeType?:string}}>} >};error?:{message?:string}};
+    const data=await response.json().catch(()=>({})) as {candidates?:Array<{content?:{parts?:Array<{inlineData?:{data?:string;mimeType?:string}}>}}>;error?:{message?:string}};
     const audioPart=data.candidates?.[0]?.content?.parts?.find(part=>Boolean(part.inlineData?.data))?.inlineData;
     if(!response.ok||!audioPart?.data){
       return Response.json({error:data.error?.message||"Text-to-speech returned no audio. Please try again."},{status:response.ok?502:response.status,headers});
