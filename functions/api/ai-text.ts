@@ -167,9 +167,17 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: E
       "The emotion field must be exactly one of: calm, happy, excited, sad, caring, surprised, serious.",
       mode === "roundtable" ? "speaker_character_id must exactly match one of the participant IDs supplied in the prompt." : "",
       mode === "chat" && !body.useWebSearch
-        ? "Return a JSON object with keys internalThought, reply, spokenText, emotion, memoriesToSave."
+        ? "Return a JSON object with keys internalThought, reply, spokenText, emotion, memoriesToSave. emotion must be one of calm, happy, excited, sad, caring, surprised, serious."
         : "",
-      mode !== "chat" ? "Return only a valid JSON object matching the requested task." : "",
+      mode === "brain_reflect"
+        ? "Return JSON with exactly these keys: internalThought (one concise high-level summary sentence, never chain-of-thought) and memoriesToSave (array of objects with category, title, content)."
+        : "",
+      mode === "roundtable"
+        ? "Return JSON with exactly these keys: speaker_character_id (exact supplied participant ID), internalThought (one concise high-level summary sentence), text, spokenText, emotion (one of calm, happy, excited, sad, caring, surprised, serious), memoriesToSave (array of category, title, content objects)."
+        : "",
+      mode === "code_gen"
+        ? "Return JSON with exactly these keys: title (short app title), html (complete runnable single-file HTML including inline CSS and JavaScript), summary (short description). Put the complete code in the html string. Do not use markdown fences."
+        : "",
       body.useWebSearch ? "No live web search tool is available in this Workers AI path. Do not invent current facts or sources; clearly say when live verification is unavailable." : "",
     ].filter(Boolean).join("\n\n");
     const messages = [
