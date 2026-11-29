@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 const baseUrl = new URL(process.env.ZARA_BASE_URL || 'https://zara-9vp.pages.dev');
 const expectedCommit = process.env.EXPECTED_COMMIT || process.env.GITHUB_SHA || '';
-const timeoutMs = 10_000;
+const timeoutMs = 30_000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -105,5 +105,31 @@ for (const test of invalidRequests) {
   );
   console.log('PASS: ' + test.path + ' rejects malformed input with HTTP ' + response.status + '.');
 }
+
+// Run one real, short chat completion so this deployment smoke test checks
+// the Workers AI binding and final-answer parsing, not just API routing.
+const aiResponse = await request('/api/ai-text', {
+  method: 'POST',
+  headers: {
+    Origin: baseUrl.origin,
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    mode: 'chat',
+    prompt: 'Reply in one brief, friendly sentence and include the words Zara live model test passed.',
+    history: [],
+    thinkingMode: false,
+  }),
+});
+const aiData = await aiResponse.json().catch(() => ({}));
+assert.equal(
+  aiResponse.status,
+  200,
+  '/api/ai-text real model probe failed (HTTP ' + aiResponse.status + '): ' + (aiData.error || 'Unknown error'),
+);
+assert.ok(typeof aiData.text === 'string' && aiData.text.trim(), 'Workers AI must return a non-empty final text reply.');
+assert.ok(typeof aiData.spokenText === 'string' && aiData.spokenText.trim(), 'Workers AI must return non-empty spoken text.');
+assert.equal(aiData.modelUsed, '@cf/google/gemma-4-26b-a4b-it', 'Production chat should use the configured Workers AI model.');
+console.log('PASS: live Workers AI chat returns a non-empty final and spoken response.');
 
 console.log('Zara production smoke test completed successfully.');
