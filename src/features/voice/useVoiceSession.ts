@@ -4,6 +4,8 @@ import {
   callAiCodeGen,
   callAiImage,
   callAiText,
+  callAiVoiceTurn,
+  callAiVision,
   callAiWebSearch,
   getLiveTokenConfig,
 } from '../../lib/apiClient';
@@ -67,11 +69,26 @@ export function useVoiceSession() {
   const inputTextRef = useRef('');
   const liveWantedRef = useRef(false);
   const hasErrorRef = useRef(false);
+  const workersRecorderRef = useRef<MediaRecorder | null>(null);
+  const workersAudioContextRef = useRef<AudioContext | null>(null);
+  const workersFrameRef = useRef<number | null>(null);
+  const workersFallbackActiveRef = useRef(false);
+  const workersProcessingRef = useRef(false);
+  const processVoiceTurnRef = useRef<((blob: Blob) => Promise<void>) | null>(null);
 
   const webSearchEnabled = userSkills.some((skill) => skill.skill_id === 'web_search' && skill.enabled);
 
   const cleanupTransport = useCallback(() => {
     liveWantedRef.current = false;
+    workersFallbackActiveRef.current = false;
+    if (workersFrameRef.current !== null) { window.cancelAnimationFrame(workersFrameRef.current); workersFrameRef.current = null; }
+    const activeRecorder = workersRecorderRef.current;
+    workersRecorderRef.current = null;
+    if (activeRecorder && activeRecorder.state !== 'inactive') { try { activeRecorder.stop(); } catch { /* already stopped */ } }
+    const workerAudioContext = workersAudioContextRef.current;
+    workersAudioContextRef.current = null;
+    if (workerAudioContext && workerAudioContext.state !== 'closed') { void workerAudioContext.close().catch(() => undefined); }
+    workersProcessingRef.current = false;
     camera.stopCameraAwareness();
     if (channelRef.current) {
       try { channelRef.current.close(); } catch { /* already closed */ }
