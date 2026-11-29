@@ -163,6 +163,9 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: E
       String(body.systemInstruction || "You are Zara, a helpful, emotionally aware AI assistant.").slice(0, 12_000),
       "Speak naturally in Pakistani Urdu, Roman Urdu, or English according to the user.",
       "Never claim to have browsed the live internet unless a search tool actually returned sources.",
+      "Never reveal chain-of-thought or private deliberation. If internalThought is requested, provide only one short high-level summary sentence, never step-by-step reasoning.",
+      "The emotion field must be exactly one of: calm, happy, excited, sad, caring, surprised, serious.",
+      mode === "roundtable" ? "speaker_character_id must exactly match one of the participant IDs supplied in the prompt." : "",
       mode === "chat" && !body.useWebSearch
         ? "Return a JSON object with keys internalThought, reply, spokenText, emotion, memoriesToSave."
         : "",
