@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 
-const BASE_URL = (process.env.ZARA_BASE_URL || "https://zara-9vp.pages.dev").replace(/\\/+$/, "");
+let BASE_URL = process.env.ZARA_BASE_URL || "https://zara-9vp.pages.dev";
+while (BASE_URL.endsWith("/")) BASE_URL = BASE_URL.slice(0, -1);
 const EXPECTED_COMMIT = process.env.EXPECTED_COMMIT || "";
 const TOKEN = process.env.ZARA_SMOKE_BEARER_TOKEN || "";
 const TIMEOUT_MS = 90_000;
@@ -61,8 +62,8 @@ async function main() {
   log("Checking production page and matching deployment commit.");
   const home = await request("/", {}, 20_000);
   assert.equal(home.response.status, 200, "Production homepage is not healthy");
-  assert.match(home.response.headers.get("content-type") || "", /text\\/html/i);
-  assert.match(home.bodyText, /<html[\\s>]/i);
+  assert.ok((home.response.headers.get("content-type") || "").toLowerCase().includes("text/html"), "Production homepage did not return HTML");
+  assert.ok(home.bodyText.toLowerCase().includes("<html"), "Production homepage HTML document is missing");
 
   const health = await waitForExpectedDeployment();
   assert.equal(health.ai?.configured, true, "Cloudflare AI binding is not configured");
