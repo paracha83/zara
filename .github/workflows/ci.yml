@@ -23,3 +23,20 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  preview-live-smoke:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feat/live-smoke-voice-quality'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ZARA_BASE_URL: https://feat-live-smoke-voice-qualit.zara-9vp.pages.dev
+      EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run full live smoke tests against the Cloudflare preview
+        run: node scripts/live-smoke.mjs
