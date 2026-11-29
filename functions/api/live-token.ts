@@ -20,7 +20,6 @@ export const onRequestOptions=({request,env}:{request:Request;env:Env})=>new Res
 export const onRequestPost=async({request,env}:{request:Request;env:Env})=>{
  const headers=corsHeaders(env,request.headers.get("Origin"),request.url);
  if(!isAllowedOrigin(request,env))return Response.json({error:"Origin is not allowed."},{status:403,headers});
- if(!env.OPENAI_API_KEY)return Response.json({error:"OpenAI voice is not configured. Add OPENAI_API_KEY as a Cloudflare Pages secret for Production and Preview."},{status:503,headers});
  const user=await verifySupabaseJwt(request,env);
  if(env.SUPABASE_URL&&!user)return Response.json({error:"Unauthorized"},{status:401,headers});
  const body=await request.json().catch(()=>null) as Record<string,unknown>|null;
@@ -33,6 +32,17 @@ export const onRequestPost=async({request,env}:{request:Request;env:Env})=>{
  const quota=await incrementUsageCounter(env,request,"voice_seconds",1);
  if(!quota.allowed)return Response.json({error:"Too many voice sessions were started. Try again shortly."},{status:429,headers:{...headers,"Retry-After":String(quota.retryAfter)}});
  const identity=user?.userId||request.headers.get("CF-Connecting-IP")||"zara-anonymous";
+ if(!env.OPENAI_API_KEY){
+  if(!env.AI)return Response.json({error:"Voice is not configured. Enable the Cloudflare AI binding."},{status:503,headers});
+  return Response.json({
+   transport:"workers-ai",
+   model:"@cf/google/gemma-4-26b-a4b-it",
+   transcriptionModel:"@cf/openai/whisper",
+   visionModel:"@cf/moondream/moondream3.1-9B-A2B",
+   voice:"browser",
+   expiresAt:Date.now()+600000
+  },{headers});
+ }
  const tools=body.enableWebSearch===true?[...TOOLS,SEARCH_TOOL]:TOOLS;
  try{
   const upstream=await fetch("https://api.openai.com/v1/realtime/client_secrets",{
