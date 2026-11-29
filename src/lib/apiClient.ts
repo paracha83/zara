@@ -26,15 +26,26 @@ export async function callAiCodeGen(prompt:string):Promise<{title:string;html:st
 export async function callAiRoundTable(payload:{prompt:string;systemInstruction?:string;thinkingMode?:boolean;participants:Array<{id:string;name:string;vibe:string;personality:string;language_style:string}>;}):Promise<{speaker_character_id:string;text:string;spokenText?:string;internalThought?:string;emotion:string;memoriesToSave?:BrainMemoryCandidate[]}>{
  return postJson('/api/ai-text',{mode:'roundtable',...payload});
 }
-export async function callAiTts(payload:{text:string;voiceName:string;style?:string;languageStyle?:string;speakingSpeed?:number;}):Promise<{audioBase64:string;mimeType:string}>{
+export async function callAiTts(payload:{text:string;voiceName:string;style?:string;languageStyle?:string;speakingSpeed?:number;}):Promise<{audioBase64?:string;mimeType?:string;browserFallback?:boolean}>{
  return postJson('/api/ai-tts',payload);
 }
 export async function callAiImage(payload:{prompt:string;style?:string;aspectRatio?:'1:1'|'3:4'|'4:3'|'9:16'|'16:9'}):Promise<{imageDataUrl:string;caption?:string}>{
  return postJson('/api/ai-image',payload);
 }
-export async function getLiveTokenConfig(payload:{systemInstruction:string;voiceName:string;enableWebSearch?:boolean}):Promise<{token:string;expiresAt:number;model:string;voice:string;transport:'webrtc'}>{
+export async function getLiveTokenConfig(payload:{systemInstruction:string;voiceName:string;enableWebSearch?:boolean}):Promise<{token?:string;expiresAt:number;model:string;voice:string;transport:'webrtc'|'workers-ai';transcriptionModel?:string;visionModel?:string}>{
  return postJson('/api/live-token',payload);
 }
 export async function callAiWebSearch(query:string):Promise<{text:string;sources:Array<{title:string;uri:string}>}>{
  return postJson('/api/web-search',{query});
+}
+export async function callAiVision(imageDataUrl:string,question:string):Promise<{text:string;modelUsed:string}>{
+ return postJson('/api/ai-vision',{imageDataUrl,question});
+}
+export async function callAiVoiceTurn(audio:Blob):Promise<{text:string;modelUsed:string}>{
+ const headers=await getAuthHeaders();
+ headers['Content-Type']=audio.type||'audio/webm';
+ const response=await fetch(API_BASE_URL+'/api/voice-turn',{method:'POST',headers,body:audio});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data?.error||'Speech recognition failed ('+response.status+')');
+ return data as {text:string;modelUsed:string};
 }
