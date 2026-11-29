@@ -1,6 +1,14 @@
 import { corsHeaders, isAllowedOrigin, verifySupabaseJwt, type Env } from "./_auth";
 import { incrementUsageCounter } from "./_usage";
+
 const VOICES=new Set(["Kore","Aoede","Leda","Zephyr","Charon","Puck","Fenrir","Orus"]);
+const FEMALE_VOICES=new Set(["coral","shimmer","marin","sage","ballad"]);
+const MALE_VOICES=new Set(["ash","echo","cedar","verse"]);
+const GEMINI_VOICE_MAP:Record<string,string>={coral:"Kore",shimmer:"Aoede",marin:"Leda",sage:"Zephyr",ballad:"Kore",ash:"Charon",echo:"Puck",cedar:"Fenrir",verse:"Orus"};
+function resolveTtsVoice(requested:string):string {
+  if(VOICES.has(requested)) return requested;
+  return GEMINI_VOICE_MAP[requested.toLowerCase()] || "Kore";
+}
 function wavFromPcmBase64(base64:string,rate=24000):string {
   const decoded=atob(base64),pcm=new Uint8Array(decoded.length);
   for(let i=0;i<decoded.length;i++) pcm[i]=decoded.charCodeAt(i);
@@ -28,15 +36,16 @@ export const onRequestPost=async({request,env}:{request:Request;env:Env})=>{
   if(text.length>5000)return Response.json({error:"TTS text is too long (maximum 5,000 characters)."},{status:413,headers});
   const quota=await incrementUsageCounter(env,request,"tts_calls",1);
   if(!quota.allowed)return Response.json({error:"Voice generation limit reached."},{status:429,headers:{...headers,"Retry-After":String(quota.retryAfter)}});
-  const voice=VOICES.has(String(body?.voiceName||""))?String(body?.voiceName):"Kore";
+  const requestedVoice=String(body?.voiceName||"coral").toLowerCase();
+  const voice=resolveTtsVoice(requestedVoice);
   const language=String(body?.languageStyle||"mix").toLowerCase();
   const pace=(Number(body?.speakingSpeed)||1)<0.92?"Speak slowly and calmly with thoughtful pauses.":(Number(body?.speakingSpeed)||1)>1.08?"Speak briskly and clearly, but naturally.":"Use a natural conversational pace.";
   const languageHint=language==="english"?"Speak in warm natural English.":language==="urdu"?"Speak in native Pakistani Urdu with natural local pronunciation and intonation.":"Speak in a natural Pakistani Urdu and English conversational mix. Pronounce Urdu naturally.";
-  const input=languageHint+" "+pace+" "+String(body?.style||"").slice(0,250)+"\\nRead this response naturally and conversationally, without adding or omitting words:\\n"+text;
+  const genderHint=FEMALE_VOICES.has(requestedVoice)?"Use a clearly feminine voice.":MALE_VOICES.has(requestedVoice)?"Use a clearly masculine voice.":"";
+  const input=languageHint+" "+genderHint+" "+pace+" "+String(body?.style||"").slice(0,250)+"\\nRead this response naturally and conversationally, without adding or omitting words:\\n"+text;
   if(env.AI && language==="english"){
     try{
-      const requested=String(body?.voiceName||"coral").toLowerCase();
-      const speaker=["ash","echo","cedar","verse"].includes(requested)?"orion":"hera";
+      const speaker=["ash","echo","cedar","verse"].includes(requestedVoice)?"orion":"hera";
       const audioResponse=await env.AI.run("@cf/deepgram/aura-1",{
         text:input,
         speaker,
@@ -67,7 +76,7 @@ export const onRequestPost=async({request,env}:{request:Request;env:Env})=>{
   }
   const response=await fetch("https://generativelanguage.googleapis.com/v1beta/interactions",{
     method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},
-    body:JSON.stringify({model:"gemini-3.1-flash-tts-preview",input,response_format:{type:"audio"},generation_config:{speech_config:[{voice}]}}),
+    body:JSON.stringify({model:"gemini-3.1-flash-tts-preview",input,response_format:{type:"audio"},generation_config:{speech_config:[{voice}]} }),
     signal:AbortSignal.timeout(45000)
   });
   const data=await response.json().catch(()=>({})) as {output_audio?:{data?:string};error?:{message?:string}};
