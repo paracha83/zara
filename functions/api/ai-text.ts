@@ -69,9 +69,6 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: E
   if (!isAllowedOrigin(request, env)) {
     return Response.json({ error: "Origin is not allowed." }, { status: 403, headers });
   }
-  if (!env.GEMINI_API_KEY) {
-    return Response.json({ error: "AI is not configured. Add GEMINI_API_KEY as a Cloudflare Pages secret." }, { status: 503, headers });
-  }
   const user = await verifySupabaseJwt(request, env);
   if (env.SUPABASE_URL && !user) {
     return Response.json({ error: "Unauthorized" }, { status: 401, headers });
@@ -103,6 +100,94 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: E
       status: 429,
       headers: { ...headers, "Retry-After": String(usage.retryAfter) },
     });
+  }
+
+  if (env.AI) {
+    const historyMessages = Array.isArray(body.history)
+      ? body.history.slice(-16).map((item: any) => ({
+          role: item.role === "assistant" ? "assistant" : "user",
+          content: String(item.content || "").slice(0, 8_000),
+        })).filter((item: any) => Boolean(item.content))
+      : [];
+    const systemText = [
+      String(body.systemInstruction || "You are Zara, a helpful, emotionally aware AI assistant.").slice(0, 12_000),
+      "Speak naturally in Pakistani Urdu, Roman Urdu, or English according to the user.",
+      "Never claim to have browsed the live internet unless a search tool actually returned sources.",
+      mode === "chat" && !body.useWebSearch
+        ? "Return a JSON object with keys internalThought, reply, spokenText, emotion, memoriesToSave."
+        : "",
+      mode !== "chat" ? "Return only a valid JSON object matching the requested task." : "",
+      body.useWebSearch ? "No live web search tool is available in this Workers AI path. Do not invent current facts or sources; clearly say when live verification is unavailable." : "",
+    ].filter(Boolean).join("\n\n");
+    const messages = [
+      { role: "system", content: systemText },
+      ...historyMessages,
+      { role: "user", content: promptText },
+    ];
+    try {
+      const result = await env.AI.run("@cf/google/gemma-4-26b-a4b-it", {
+        messages,
+        max_completion_tokens: mode === "code_gen" ? 8_000 : 2_048,
+        temperature: mode === "code_gen" ? 0.2 : 0.65,
+        ...(mode === "chat" && body.useWebSearch
+          ? {}
+          : { response_format: { type: "json_object" } }),
+      });
+      const rawText = typeof result === "string"
+        ? result
+        : String(result?.response || result?.result || result?.choices?.[0]?.message?.content || "");
+      if (!rawText.trim()) {
+        return Response.json({ error: "Cloudflare Workers AI returned an empty response." }, { status: 502, headers });
+      }
+      if (mode === "chat" && !body.useWebSearch) {
+        try {
+          const parsed = JSON.parse(rawText);
+          const memoriesToSave = Array.isArray(parsed.memoriesToSave) ? parsed.memoriesToSave : [];
+          return Response.json({
+            text: String(parsed.reply || rawText),
+            spokenText: String(parsed.spokenText || parsed.reply || rawText),
+            internalThought: String(parsed.internalThought || ""),
+            emotion: String(parsed.emotion || "calm"),
+            memoriesToSave,
+            memoryToSave: memoriesToSave[0]?.content || null,
+            sources: [],
+            modelUsed: "@cf/google/gemma-4-26b-a4b-it",
+          }, { headers });
+        } catch {
+          return Response.json({
+            text: rawText,
+            spokenText: rawText,
+            emotion: "calm",
+            memoriesToSave: [],
+            sources: [],
+            modelUsed: "@cf/google/gemma-4-26b-a4b-it",
+          }, { headers });
+        }
+      }
+      if (mode !== "chat") {
+        try {
+          return Response.json(JSON.parse(rawText), { headers });
+        } catch {
+          return Response.json({ error: "Cloudflare Workers AI returned invalid structured data." }, { status: 502, headers });
+        }
+      }
+      return Response.json({
+        text: rawText,
+        spokenText: rawText,
+        emotion: "calm",
+        memoriesToSave: [],
+        sources: [],
+        modelUsed: "@cf/google/gemma-4-26b-a4b-it",
+        searchUnavailable: true,
+      }, { headers });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Cloudflare Workers AI request failed.";
+      return Response.json({ error: message }, { status: 502, headers });
+    }
+  }
+
+  if (!env.GEMINI_API_KEY) {
+    return Response.json({ error: "AI is not configured. Enable the Cloudflare AI binding or add GEMINI_API_KEY as a fallback secret." }, { status: 503, headers });
   }
 
   const thinkingMode = Boolean(body.thinkingMode) || mode === "code_gen";
