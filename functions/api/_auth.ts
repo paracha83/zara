@@ -7,7 +7,7 @@ export interface Env {
   ALLOWED_ORIGIN?: string;
 }
 function origins(env:Env,url:string):Set<string>{
-  const set=new Set<string>();
+  const set=new Set<string>(["http://tauri.localhost","tauri://localhost"]);
   try{set.add(new URL(url).origin);}catch{}
   for(const raw of (env.ALLOWED_ORIGIN||"").split(",")){if(!raw.trim())continue;try{set.add(new URL(raw.trim()).origin);}catch{}}
   return set;
