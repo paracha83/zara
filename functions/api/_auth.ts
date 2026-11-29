@@ -1,4 +1,9 @@
+export interface WorkersAIBinding {
+  run(model: string, inputs: any, options?: { returnRawResponse?: boolean; gateway?: { id: string } }): Promise<any>;
+}
+
 export interface Env {
+  AI?: WorkersAIBinding;
   GEMINI_API_KEY?: string;
   OPENAI_API_KEY?: string;
   CF_AI_GATEWAY_BASE_URL?: string;

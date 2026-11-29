@@ -4,6 +4,8 @@ import {
   callAiCodeGen,
   callAiImage,
   callAiText,
+  callAiVoiceTurn,
+  callAiVision,
   callAiWebSearch,
   getLiveTokenConfig,
 } from '../../lib/apiClient';
@@ -67,11 +69,26 @@ export function useVoiceSession() {
   const inputTextRef = useRef('');
   const liveWantedRef = useRef(false);
   const hasErrorRef = useRef(false);
+  const workersRecorderRef = useRef<MediaRecorder | null>(null);
+  const workersAudioContextRef = useRef<AudioContext | null>(null);
+  const workersFrameRef = useRef<number | null>(null);
+  const workersFallbackActiveRef = useRef(false);
+  const workersProcessingRef = useRef(false);
+  const processVoiceTurnRef = useRef<((blob: Blob) => Promise<void>) | null>(null);
 
   const webSearchEnabled = userSkills.some((skill) => skill.skill_id === 'web_search' && skill.enabled);
 
   const cleanupTransport = useCallback(() => {
     liveWantedRef.current = false;
+    workersFallbackActiveRef.current = false;
+    if (workersFrameRef.current !== null) { window.cancelAnimationFrame(workersFrameRef.current); workersFrameRef.current = null; }
+    const activeRecorder = workersRecorderRef.current;
+    workersRecorderRef.current = null;
+    if (activeRecorder && activeRecorder.state !== 'inactive') { try { activeRecorder.stop(); } catch { /* already stopped */ } }
+    const workerAudioContext = workersAudioContextRef.current;
+    workersAudioContextRef.current = null;
+    if (workerAudioContext && workerAudioContext.state !== 'closed') { void workerAudioContext.close().catch(() => undefined); }
+    workersProcessingRef.current = false;
     camera.stopCameraAwareness();
     if (channelRef.current) {
       try { channelRef.current.close(); } catch { /* already closed */ }
@@ -348,6 +365,80 @@ export function useVoiceSession() {
       });
       if (!liveWantedRef.current) return;
 
+      if (config.transport === 'workers-ai') {
+        if (typeof MediaRecorder === 'undefined') {
+          throw new Error('This browser does not support microphone recording required for Cloudflare voice mode. Use an updated Chrome or install the Zara desktop app.');
+        }
+        signatureRef.current = [activeCharacter.id, effectiveVoice.voiceName, effectiveVoice.grammarGender, 'workers-ai'].join(':');
+        const audioContext = new AudioContext();
+        await audioContext.resume();
+        const source = audioContext.createMediaStreamSource(micStream);
+        const analyser = audioContext.createAnalyser();
+        analyser.fftSize = 1024;
+        source.connect(analyser);
+        const mute = audioContext.createGain();
+        mute.gain.value = 0;
+        analyser.connect(mute);
+        mute.connect(audioContext.destination);
+        workersAudioContextRef.current = audioContext;
+        workersFallbackActiveRef.current = true;
+        let recorder: MediaRecorder | null = null;
+        let chunks: BlobPart[] = [];
+        let recordingStartedAt = 0;
+        let quietSince = 0;
+        const sample = new Float32Array(analyser.fftSize);
+        const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+          ? 'audio/webm;codecs=opus'
+          : MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
+        const beginRecording = () => {
+          if (!workersFallbackActiveRef.current || workersProcessingRef.current || recorder) return;
+          const next = new MediaRecorder(micStream, mimeType ? { mimeType } : undefined);
+          recorder = next;
+          workersRecorderRef.current = next;
+          chunks = [];
+          recordingStartedAt = Date.now();
+          quietSince = 0;
+          next.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+          next.onerror = () => { setErrorMsg('Microphone recording failed. Check Windows microphone privacy settings.'); setStatus('error'); };
+          next.onstop = () => {
+            const blob = new Blob(chunks, { type: next.mimeType || 'audio/webm' });
+            chunks = [];
+            if (recorder === next) recorder = null;
+            if (workersRecorderRef.current === next) workersRecorderRef.current = null;
+            if (!workersFallbackActiveRef.current || blob.size < 1200) return;
+            const process = processVoiceTurnRef.current;
+            if (process) void process(blob);
+          };
+          next.start(250);
+          setStatus('listening');
+        };
+        const stopRecording = () => {
+          if (recorder && recorder.state !== 'inactive') { try { recorder.stop(); } catch { /* already stopped */ } }
+        };
+        const monitor = () => {
+          if (!workersFallbackActiveRef.current) return;
+          analyser.getFloatTimeDomainData(sample);
+          let sum = 0;
+          for (let i = 0; i < sample.length; i++) sum += sample[i] * sample[i];
+          const rms = Math.sqrt(sum / sample.length);
+          setAudioLevel(Math.min(1, rms * 8));
+          if (!recorder && rms > 0.022 && !workersProcessingRef.current) {
+            beginRecording();
+          } else if (recorder) {
+            if (rms < 0.012) {
+              if (!quietSince) quietSince = Date.now();
+              if (Date.now() - quietSince > 900 && Date.now() - recordingStartedAt > 650) stopRecording();
+            } else { quietSince = 0; }
+            if (Date.now() - recordingStartedAt > 12000) stopRecording();
+          }
+          workersFrameRef.current = window.requestAnimationFrame(monitor);
+        };
+        workersFrameRef.current = window.requestAnimationFrame(monitor);
+        setStatus('listening');
+        showToast('Zara voice is ready using Cloudflare AI. Speak naturally, then pause for a reply.', 'success');
+        return;
+      }
+
       const peer = new RTCPeerConnection();
       peerRef.current = peer;
       micStream.getTracks().forEach((track) => peer.addTrack(track, micStream));
@@ -430,7 +521,7 @@ export function useVoiceSession() {
   ]);
 
   useEffect(() => {
-    const nextSignature = [activeCharacter.id, effectiveVoice.voiceName, effectiveVoice.grammarGender].join(':');
+    const nextSignature = [activeCharacter.id, effectiveVoice.voiceName, effectiveVoice.grammarGender, ...(workersFallbackActiveRef.current ? ['workers-ai'] : [])].join(':');
     if (liveWantedRef.current && signatureRef.current && signatureRef.current !== nextSignature) {
       stopSession();
       showToast('Voice switched to ' + effectiveVoice.voiceName, 'info');
@@ -442,7 +533,7 @@ export function useVoiceSession() {
 
   useEffect(() => () => stopSession(), [stopSession]);
 
-  const sendTextTurn = useCallback(async (text: string, speakResponse = false) => {
+  const sendTextTurn = useCallback(async (text: string, speakResponse = false, visualContext?: string) => {
     const clean = text.trim();
     if (!clean) return;
 
@@ -490,7 +581,7 @@ export function useVoiceSession() {
       });
       const result = await callAiText({
         mode: 'chat',
-        prompt: clean,
+        prompt: visualContext ? clean + '\n\nCamera context (the user explicitly enabled camera awareness): ' + visualContext : clean,
         systemInstruction,
         history: messages.slice(-12).map((message) => ({ role: message.role, content: message.content })),
         thinkingMode,
@@ -559,6 +650,38 @@ export function useVoiceSession() {
     webSearchEnabled,
   ]);
 
+  processVoiceTurnRef.current = async (audio: Blob) => {
+    if (!workersFallbackActiveRef.current || workersProcessingRef.current) return;
+    workersProcessingRef.current = true;
+    setStatus('thinking');
+    setErrorMsg(null);
+    try {
+      const transcription = await callAiVoiceTurn(audio);
+      const spokenText = transcription.text.trim();
+      if (!spokenText || !workersFallbackActiveRef.current) return;
+      setLiveInputPartial(spokenText);
+      let visualContext: string | undefined;
+      const snapshot = camera.captureSnapshot();
+      if (snapshot && workersFallbackActiveRef.current) {
+        try {
+          const vision = await callAiVision(snapshot, 'The user just said: ' + spokenText.slice(0, 800) + '. Describe only visible details that help answer the utterance. Do not identify people or infer sensitive traits. Reply in Pakistani Urdu or the same language as the user.');
+          visualContext = vision.text;
+        } catch (visionError) {
+          console.warn('Zara camera context was unavailable:', visionError);
+        }
+      }
+      if (workersFallbackActiveRef.current) await sendTextTurn(spokenText, true, visualContext);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Cloudflare voice turn failed.';
+      setErrorMsg(message);
+      setStatus('listening');
+      showToast(message, 'error');
+    } finally {
+      workersProcessingRef.current = false;
+      if (workersFallbackActiveRef.current) setStatus('listening');
+      setLiveInputPartial('');
+    }
+  };
   return {
     activeCharacter,
     effectiveVoice,

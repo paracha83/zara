@@ -1,6 +1,6 @@
 import type { Env } from "./_auth";
 
-type UsageKind = "voice_seconds" | "text_calls" | "images" | "tts_calls" | "code_gen";
+type UsageKind = "voice_seconds" | "text_calls" | "images" | "tts_calls" | "code_gen" | "vision_calls" | "voice_turns";
 interface UsageWindow { startedAt: number; amount: number }
 
 const windows = new Map<string, UsageWindow>();
@@ -10,6 +10,8 @@ const LIMITS: Record<UsageKind, number> = {
   images: 5,
   tts_calls: 20,
   code_gen: 3,
+  vision_calls: 20,
+  voice_turns: 30,
 };
 
 export async function incrementUsageCounter(

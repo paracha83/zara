@@ -11,9 +11,6 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: E
   if (!isAllowedOrigin(request, env)) {
     return Response.json({ error: "Origin is not allowed." }, { status: 403, headers });
   }
-  if (!env.GEMINI_API_KEY) {
-    return Response.json({ error: "Image generation is not configured. Add GEMINI_API_KEY as a Cloudflare Pages secret." }, { status: 503, headers });
-  }
   const user = await verifySupabaseJwt(request, env);
   if (env.SUPABASE_URL && !user) {
     return Response.json({ error: "Unauthorized" }, { status: 401, headers });
@@ -35,6 +32,46 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: E
   }
   const ratio = RATIOS.has(String(body?.aspectRatio || "1:1")) ? String(body?.aspectRatio || "1:1") : "1:1";
   const style = String(body?.style || "").trim().slice(0, 500);
+  if (env.AI) {
+    const dimensions: Record<string, { width: number; height: number }> = {
+      "1:1": { width: 1024, height: 1024 },
+      "3:4": { width: 768, height: 1024 },
+      "4:3": { width: 1024, height: 768 },
+      "9:16": { width: 576, height: 1024 },
+      "16:9": { width: 1024, height: 576 },
+    };
+    try {
+      const size = dimensions[ratio] || dimensions["1:1"];
+      const form = new FormData();
+      form.set("prompt", style ? prompt + "\nStyle: " + style : prompt);
+      form.set("width", String(size.width));
+      form.set("height", String(size.height));
+      const multipart = new Response(form);
+      const result = await env.AI.run("@cf/black-forest-labs/flux-2-klein-9b", {
+        multipart: {
+          body: multipart.body,
+          contentType: multipart.headers.get("content-type") || "multipart/form-data",
+        },
+      });
+      const image = typeof result === "string"
+        ? result
+        : String(result?.image || result?.result?.image || "");
+      if (!image) {
+        return Response.json({ error: "Cloudflare image model returned no image data." }, { status: 502, headers });
+      }
+      return Response.json({
+        imageDataUrl: "data:image/png;base64," + image,
+        caption: String(result?.caption || ""),
+        modelUsed: "@cf/black-forest-labs/flux-2-klein-9b",
+      }, { headers });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Cloudflare image generation failed.";
+      return Response.json({ error: message }, { status: 502, headers });
+    }
+  }
+  if (!env.GEMINI_API_KEY) {
+    return Response.json({ error: "Image generation is not configured. Enable the Cloudflare AI binding or add GEMINI_API_KEY as a fallback secret." }, { status: 503, headers });
+  }
   const baseUrl = (env.CF_AI_GATEWAY_BASE_URL || "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
   try {
     const upstream = await fetch(baseUrl + "/models/gemini-3.1-flash-lite-image:generateContent", {

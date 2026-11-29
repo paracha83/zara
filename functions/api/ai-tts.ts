@@ -19,7 +19,6 @@ export const onRequestOptions=({request,env}:{request:Request;env:Env})=>new Res
 export const onRequestPost=async({request,env}:{request:Request;env:Env})=>{
   const headers=corsHeaders(env,request.headers.get("Origin"),request.url);
   if(!isAllowedOrigin(request,env))return Response.json({error:"Origin is not allowed."},{status:403,headers});
-  if(!env.GEMINI_API_KEY)return Response.json({error:"Voice is not configured. Add GEMINI_API_KEY as a Cloudflare Pages secret."},{status:503,headers});
   const user=await verifySupabaseJwt(request,env);if(env.SUPABASE_URL&&!user)return Response.json({error:"Unauthorized"},{status:401,headers});
   const quota=await incrementUsageCounter(env,request,"tts_calls",1);
   if(!quota.allowed)return Response.json({error:"Voice generation limit reached."},{status:429,headers:{...headers,"Retry-After":String(quota.retryAfter)}});
@@ -32,6 +31,38 @@ export const onRequestPost=async({request,env}:{request:Request;env:Env})=>{
   const pace=(Number(body?.speakingSpeed)||1)<0.92?"Speak slowly and calmly with thoughtful pauses.":(Number(body?.speakingSpeed)||1)>1.08?"Speak briskly and clearly, but naturally.":"Use a natural conversational pace.";
   const languageHint=language==="english"?"Speak in warm natural English.":language==="urdu"?"Speak in native Pakistani Urdu with natural local pronunciation and intonation.":"Speak in a natural Pakistani Urdu and English conversational mix. Pronounce Urdu naturally.";
   const input=languageHint+" "+pace+" "+String(body?.style||"").slice(0,250)+"\\nRead this response naturally and conversationally, without adding or omitting words:\\n"+text;
+  if(env.AI && language==="english"){
+    try{
+      const requested=String(body?.voiceName||"coral").toLowerCase();
+      const speaker=["ash","echo","cedar","verse"].includes(requested)?"orion":"hera";
+      const audioResponse=await env.AI.run("@cf/deepgram/aura-1",{
+        text:input,
+        speaker,
+        encoding:"mp3"
+      },{returnRawResponse:true});
+      if(!(audioResponse instanceof Response)||!audioResponse.ok){
+        return Response.json({error:"Cloudflare text-to-speech did not return audio."},{status:502,headers});
+      }
+      const bytes=new Uint8Array(await audioResponse.arrayBuffer());
+      let binary="";
+      for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(i+0x8000,bytes.length)));
+      return Response.json({
+        audioBase64:btoa(binary),
+        mimeType:"audio/mpeg",
+        voiceName:speaker,
+        modelUsed:"@cf/deepgram/aura-1"
+      },{headers});
+    }catch(error){
+      const message=error instanceof Error?error.message:"Cloudflare speech synthesis failed.";
+      return Response.json({error:message},{status:502,headers});
+    }
+  }
+  if(!env.GEMINI_API_KEY){
+    return Response.json({
+      browserFallback:true,
+      message:"Urdu browser speech synthesis will be used because no Urdu cloud TTS provider is configured."
+    },{headers});
+  }
   const response=await fetch("https://generativelanguage.googleapis.com/v1beta/interactions",{
     method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},
     body:JSON.stringify({model:"gemini-3.1-flash-tts-preview",input,response_format:{type:"audio"},generation_config:{speech_config:[{voice}]}}),

@@ -69,9 +69,6 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: E
   if (!isAllowedOrigin(request, env)) {
     return Response.json({ error: "Origin is not allowed." }, { status: 403, headers });
   }
-  if (!env.GEMINI_API_KEY) {
-    return Response.json({ error: "AI is not configured. Add GEMINI_API_KEY as a Cloudflare Pages secret." }, { status: 503, headers });
-  }
   const user = await verifySupabaseJwt(request, env);
   if (env.SUPABASE_URL && !user) {
     return Response.json({ error: "Unauthorized" }, { status: 401, headers });
@@ -153,6 +150,105 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: E
     promptText = "Active Round-Table Participants:\n" + participants + "\n\n" + prompt;
   } else if (mode === "code_gen") {
     promptText = "Build a secure, complete, self-contained single-file HTML/CSS/JS web app for:\n" + prompt;
+  }
+
+  if (env.AI) {
+    const historyMessages = Array.isArray(body.history)
+      ? body.history.slice(-16).map((item: any) => ({
+          role: item.role === "assistant" ? "assistant" : "user",
+          content: String(item.content || "").slice(0, 8_000),
+        })).filter((item: any) => Boolean(item.content))
+      : [];
+    const systemText = [
+      String(body.systemInstruction || "You are Zara, a helpful, emotionally aware AI assistant.").slice(0, 12_000),
+      "Speak naturally in Pakistani Urdu, Roman Urdu, or English according to the user.",
+      "Never claim to have browsed the live internet unless a search tool actually returned sources.",
+      "Never reveal chain-of-thought or private deliberation. If internalThought is requested, provide only one short high-level summary sentence, never step-by-step reasoning.",
+      "The emotion field must be exactly one of: calm, happy, excited, sad, caring, surprised, serious.",
+      mode === "roundtable" ? "speaker_character_id must exactly match one of the participant IDs supplied in the prompt." : "",
+      mode === "chat" && !body.useWebSearch
+        ? "Return a JSON object with keys internalThought, reply, spokenText, emotion, memoriesToSave. emotion must be one of calm, happy, excited, sad, caring, surprised, serious."
+        : "",
+      mode === "brain_reflect"
+        ? "Return JSON with exactly these keys: internalThought (one concise high-level summary sentence, never chain-of-thought) and memoriesToSave (array of objects with category, title, content)."
+        : "",
+      mode === "roundtable"
+        ? "Return JSON with exactly these keys: speaker_character_id (exact supplied participant ID), internalThought (one concise high-level summary sentence), text, spokenText, emotion (one of calm, happy, excited, sad, caring, surprised, serious), memoriesToSave (array of category, title, content objects)."
+        : "",
+      mode === "code_gen"
+        ? "Return JSON with exactly these keys: title (short app title), html (complete runnable single-file HTML including inline CSS and JavaScript), summary (short description). Put the complete code in the html string. Do not use markdown fences."
+        : "",
+      body.useWebSearch ? "No live web search tool is available in this Workers AI path. Do not invent current facts or sources; clearly say when live verification is unavailable." : "",
+    ].filter(Boolean).join("\n\n");
+    const messages = [
+      { role: "system", content: systemText },
+      ...historyMessages,
+      { role: "user", content: promptText },
+    ];
+    try {
+      const result = await env.AI.run("@cf/google/gemma-4-26b-a4b-it", {
+        messages,
+        max_completion_tokens: mode === "code_gen" ? 8_000 : 2_048,
+        temperature: mode === "code_gen" ? 0.2 : 0.65,
+        ...(mode === "chat" && body.useWebSearch
+          ? {}
+          : { response_format: { type: "json_object" } }),
+      });
+      const rawText = typeof result === "string"
+        ? result
+        : String(result?.response || result?.result || result?.choices?.[0]?.message?.content || "");
+      if (!rawText.trim()) {
+        return Response.json({ error: "Cloudflare Workers AI returned an empty response." }, { status: 502, headers });
+      }
+      if (mode === "chat" && !body.useWebSearch) {
+        try {
+          const parsed = JSON.parse(rawText);
+          const memoriesToSave = Array.isArray(parsed.memoriesToSave) ? parsed.memoriesToSave : [];
+          return Response.json({
+            text: String(parsed.reply || rawText),
+            spokenText: String(parsed.spokenText || parsed.reply || rawText),
+            internalThought: String(parsed.internalThought || ""),
+            emotion: String(parsed.emotion || "calm"),
+            memoriesToSave,
+            memoryToSave: memoriesToSave[0]?.content || null,
+            sources: [],
+            modelUsed: "@cf/google/gemma-4-26b-a4b-it",
+          }, { headers });
+        } catch {
+          return Response.json({
+            text: rawText,
+            spokenText: rawText,
+            emotion: "calm",
+            memoriesToSave: [],
+            sources: [],
+            modelUsed: "@cf/google/gemma-4-26b-a4b-it",
+          }, { headers });
+        }
+      }
+      if (mode !== "chat") {
+        try {
+          return Response.json(JSON.parse(rawText), { headers });
+        } catch {
+          return Response.json({ error: "Cloudflare Workers AI returned invalid structured data." }, { status: 502, headers });
+        }
+      }
+      return Response.json({
+        text: rawText,
+        spokenText: rawText,
+        emotion: "calm",
+        memoriesToSave: [],
+        sources: [],
+        modelUsed: "@cf/google/gemma-4-26b-a4b-it",
+        searchUnavailable: true,
+      }, { headers });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Cloudflare Workers AI request failed.";
+      return Response.json({ error: message }, { status: 502, headers });
+    }
+  }
+
+  if (!env.GEMINI_API_KEY) {
+    return Response.json({ error: "AI is not configured. Enable the Cloudflare AI binding or add GEMINI_API_KEY as a fallback secret." }, { status: 503, headers });
   }
 
   const generationConfig: Record<string, unknown> = {};
