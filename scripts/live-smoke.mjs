@@ -205,7 +205,7 @@ const visionResponse = await request('/api/ai-vision', {
   }),
 });
 const vision = await visionResponse.json().catch(() => ({}));
-assert.equal(visionResponse.status, 200, '/api/ai-vision failed (HTTP ' + visionResponse.status + '): ' + (vision.error || 'Unknown error'));
+assert.equal(visionResponse.status, 200, '/api/ai-vision failed (HTTP ' + visionResponse.status + '): ' + [vision.error, vision.details].filter(Boolean).join(' — '));
 assert.ok(typeof vision.text === 'string' && vision.text.trim().length > 2, 'Moondream returned no visible-scene description.');
 assert.ok(String(vision.modelUsed || '').includes('moondream'), 'Unexpected vision model was used.');
 console.log('PASS: Moondream vision: ' + vision.text.trim().slice(0, 100));
