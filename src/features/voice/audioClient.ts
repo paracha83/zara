@@ -164,12 +164,12 @@ export class MicCapture16k {
 }
 
 let activeAudioEl: HTMLAudioElement | null = null;
+let activeAudioStopper: (() => void) | null = null;
+let activeBrowserStopper: (() => void) | null = null;
 
 export function stopActiveTtsAudio() {
-  if (activeAudioEl) {
-    activeAudioEl.pause();
-    activeAudioEl = null;
-  }
+  activeAudioStopper?.();
+  activeBrowserStopper?.();
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
@@ -201,6 +201,7 @@ async function playBrowserVoice(params: {
   const preferred = voices.find((voice) => prefixes.some((prefix) => voice.lang.toLowerCase() === prefix.toLowerCase()))
     || voices.find((voice) => prefixes.some((prefix) => voice.lang.toLowerCase().startsWith(prefix.toLowerCase().slice(0, 2))));
   if (preferred) utterance.voice = preferred;
+
   return new Promise((resolve) => {
     let settled = false;
     const finish = (ok: boolean) => {
@@ -208,8 +209,18 @@ async function playBrowserVoice(params: {
       settled = true;
       params.onLevel?.(0);
       params.onEnd?.();
+      if (activeBrowserStopper === cancel) activeBrowserStopper = null;
       resolve(ok);
     };
+    const cancel = () => {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore browsers which reject cancellation during shutdown.
+      }
+      finish(false);
+    };
+    activeBrowserStopper = cancel;
     utterance.onstart = () => {
       params.onStart?.();
       params.onLevel?.(0.28);
@@ -249,7 +260,6 @@ export async function playVoiceClip(params: {
     onEnd,
   } = params;
 
-  let meterTimer: number | null = null;
   try {
     const res = await callAiTts({
       text,
@@ -266,29 +276,99 @@ export async function playVoiceClip(params: {
         ? { usedServerTts: false }
         : { usedServerTts: false, error: 'No Urdu/English speech voice is installed in this browser or Windows.' };
     }
-    const audio = new Audio(`data:${res.mimeType};base64,${res.audioBase64}`);
+
+    const audio = new Audio('data:' + res.mimeType + ';base64,' + res.audioBase64);
     audio.volume = Math.max(0, Math.min(1, volume));
     audio.playbackRate = Math.max(0.75, Math.min(1.5, speakingSpeed || 1.0));
     activeAudioEl = audio;
-    onStart?.();
-    if (onLevel) {
-      meterTimer = window.setInterval(() => {
-        onLevel(0.35 + Math.random() * 0.45);
-      }, 140);
-    }
+
     await new Promise<void>((resolve, reject) => {
-      audio.onended = () => resolve();
-      audio.onerror = () => reject(new Error('Audio playback failed'));
-      audio.play().catch(reject);
+      let settled = false;
+      let meterFrame = 0;
+      let meterContext: AudioContext | null = null;
+      let meterSource: MediaElementAudioSourceNode | null = null;
+      let analyser: AnalyserNode | null = null;
+      let hasStarted = false;
+
+      const cleanup = () => {
+        if (meterFrame) window.cancelAnimationFrame(meterFrame);
+        if (meterSource) {
+          try { meterSource.disconnect(); } catch { /* Already disconnected. */ }
+        }
+        if (meterContext && meterContext.state !== 'closed') {
+          void meterContext.close().catch(() => undefined);
+        }
+        audio.onplaying = null;
+        audio.onended = null;
+        audio.onerror = null;
+        onLevel?.(0);
+        onEnd?.();
+        if (activeAudioEl === audio) activeAudioEl = null;
+        if (activeAudioStopper === stopPlayback) activeAudioStopper = null;
+      };
+
+      const finish = (error?: Error) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (error) reject(error);
+        else resolve();
+      };
+
+      const stopPlayback = () => {
+        audio.pause();
+        try { audio.currentTime = 0; } catch { /* The source may not be ready yet. */ }
+        finish();
+      };
+
+      activeAudioStopper = stopPlayback;
+
+      if (onLevel && typeof window.AudioContext !== 'undefined') {
+        try {
+          meterContext = new window.AudioContext();
+          analyser = meterContext.createAnalyser();
+          analyser.fftSize = 256;
+          meterSource = meterContext.createMediaElementSource(audio);
+          meterSource.connect(analyser);
+          analyser.connect(meterContext.destination);
+          const samples = new Uint8Array(analyser.fftSize);
+          const updateLevel = () => {
+            if (!analyser || settled) return;
+            analyser.getByteTimeDomainData(samples);
+            let sumSquares = 0;
+            for (let i = 0; i < samples.length; i++) {
+              const sample = (samples[i] - 128) / 128;
+              sumSquares += sample * sample;
+            }
+            const rms = Math.sqrt(sumSquares / samples.length);
+            onLevel(Math.min(1, rms * 4));
+            meterFrame = window.requestAnimationFrame(updateLevel);
+          };
+          void meterContext.resume().catch(() => undefined);
+          updateLevel();
+        } catch {
+          // Audio playback must still work on browsers without Web Audio support.
+          if (meterSource && meterContext) {
+            try { meterSource.connect(meterContext.destination); } catch { /* Ignore meter setup failure. */ }
+          }
+        }
+      }
+
+      audio.onplaying = () => {
+        if (!hasStarted) {
+          hasStarted = true;
+          onStart?.();
+        }
+      };
+      audio.onended = () => finish();
+      audio.onerror = () => finish(new Error('Audio playback failed'));
+      audio.play().catch((error: unknown) => {
+        finish(error instanceof Error ? error : new Error('Audio playback failed'));
+      });
     });
-    if (meterTimer !== null) window.clearInterval(meterTimer);
-    onLevel?.(0);
-    onEnd?.();
+
     return { usedServerTts: true };
   } catch (err) {
-    if (meterTimer !== null) window.clearInterval(meterTimer);
-    onLevel?.(0);
-    onEnd?.();
     const browserPlayed = await playBrowserVoice({
       text, languageStyle, speakingSpeed, volume, onStart, onLevel, onEnd,
     }).catch(() => false);

@@ -41,11 +41,24 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: E
       task: "query",
       image,
       question: question + " Answer in the same language as the question. Describe only what is clearly visible. Do not identify people or infer sensitive traits.",
+      reasoning: false,
+      max_tokens: 256,
       stream: false,
     });
-    const text = String(result?.answer || result?.response || "");
-    if (!text.trim()) {
-      return Response.json({ error: "The camera model returned no description." }, { status: 502, headers });
+    // Workers AI adapters can expose the model payload directly or under
+    // a nested result field; normalize both documented answer locations.
+    const answerCandidate = result?.answer
+      ?? result?.result?.answer
+      ?? result?.response?.answer
+      ?? result?.caption
+      ?? result?.result?.caption
+      ?? result?.response?.caption;
+    const text = typeof answerCandidate === "string"
+      ? answerCandidate.trim()
+      : answerCandidate == null ? "" : String(answerCandidate).trim();
+    if (!text) {
+      const keys = result && typeof result === "object" ? Object.keys(result).join(", ") : typeof result;
+      return Response.json({ error: "The camera model returned no description.", details: "Model response fields: " + keys }, { status: 502, headers });
     }
     return Response.json({ text, modelUsed: "@cf/moondream/moondream3.1-9B-A2B" }, { headers });
   } catch (error) {

@@ -27,4 +27,25 @@ jobs:
         env:
           ZARA_BASE_URL: https://zara-9vp.pages.dev
           EXPECTED_COMMIT: ${{ github.sha }}
+          EXPECTED_BRANCH: main
+          ZARA_SMOKE_BEARER_TOKEN: ${{ secrets.ZARA_SMOKE_BEARER_TOKEN }}
+        run: node scripts/live-smoke.mjs
+
+  preview-live-smoke:
+    if: github.event_name == 'push' && github.ref_name == 'feat/zara-live-smoke'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ZARA_BASE_URL: https://feat-zara-live-smoke.zara-9vp.pages.dev
+      EXPECTED_COMMIT: ${{ github.sha }}
+      EXPECTED_BRANCH: feat/zara-live-smoke
+      ZARA_SMOKE_BEARER_TOKEN: ${{ secrets.ZARA_SMOKE_BEARER_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run full live smoke tests against the Cloudflare preview
         run: node scripts/live-smoke.mjs

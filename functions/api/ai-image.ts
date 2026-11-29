@@ -15,6 +15,10 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: E
   if (env.SUPABASE_URL && !user) {
     return Response.json({ error: "Unauthorized" }, { status: 401, headers });
   }
+  const contentLength = Number(request.headers.get("Content-Length") || 0);
+  if (contentLength > 20_000) {
+    return Response.json({ error: "Image request is too large." }, { status: 413, headers });
+  }
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   const prompt = String(body?.prompt || "").trim();
   if (!prompt) {
