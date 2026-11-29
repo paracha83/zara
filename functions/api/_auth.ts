@@ -10,6 +10,9 @@ export interface Env {
   SUPABASE_URL?: string;
   SUPABASE_ANON_KEY?: string;
   ALLOWED_ORIGIN?: string;
+  CF_PAGES_COMMIT_SHA?: string;
+  CF_PAGES_BRANCH?: string;
+  CF_PAGES_URL?: string;
 }
 function origins(env:Env,url:string):Set<string>{
   const set=new Set<string>(["http://tauri.localhost","tauri://localhost"]);

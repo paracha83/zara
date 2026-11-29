@@ -1,6 +1,11 @@
 import type { Env } from "./_auth";
 export const onRequestGet=({env}:{env:Env})=>Response.json({
  ok:true,service:"Zara AI API",deployment:"Cloudflare Pages Functions",
+ deploymentInfo:{
+  branch:env.CF_PAGES_BRANCH||null,
+  commit:env.CF_PAGES_COMMIT_SHA||null,
+  url:env.CF_PAGES_URL||null
+ },
  ai:{
   provider:env.AI?"Cloudflare Workers AI":"not configured",
   configured:Boolean(env.AI),
