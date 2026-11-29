@@ -190,6 +190,9 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: E
         messages,
         max_completion_tokens: mode === "code_gen" ? 8_000 : 2_048,
         temperature: mode === "code_gen" ? 0.2 : 0.65,
+        // Gemma 4 enables hidden reasoning by default. Disable it for Zara's
+        // user-facing response path so the completion budget reaches the answer.
+        chat_template_kwargs: { enable_thinking: false },
         ...(mode === "chat" && body.useWebSearch
           ? {}
           : { response_format: { type: "json_object" } }),
