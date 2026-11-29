@@ -1,6 +1,6 @@
-# Zara — OpenAI Realtime Urdu Voice Assistant
+# Zara — Cloudflare AI Urdu Voice Assistant
 
-Zara is a React + Vite voice companion deployed on Cloudflare Pages. Live voice uses OpenAI Realtime over browser WebRTC and a short-lived client secret minted by a Cloudflare Pages Function.
+Zara is a React + Vite voice companion deployed on Cloudflare Pages. Its default AI provider is Cloudflare Workers AI through the Pages `AI` binding. When an `OPENAI_API_KEY` is configured, live voice can use OpenAI Realtime over WebRTC; otherwise Zara uses a turn-based Cloudflare voice pipeline.
 
 ## Windows desktop installer
 
@@ -11,25 +11,42 @@ Zara can also be packaged as a native Windows desktop app using Tauri 2. The Win
 - Startup only opens the app window. The microphone and camera remain off until you explicitly enable them.
 - For local desktop development: `npm install`, then `npm run tauri -- dev`. To build locally: `npm run tauri -- build --bundles nsis`.
 
-The desktop app calls the hosted Cloudflare Pages API at `https://zara-9vp.pages.dev`. Keep `OPENAI_API_KEY` only as a Cloudflare Pages secret; it is never bundled into the Windows installer.
+The desktop app calls the hosted Cloudflare Pages API at `https://zara-9vp.pages.dev`. Provider keys stay server-side and are never bundled into the Windows installer.
 
 ## Camera awareness and privacy
 
-Camera awareness is optional and off by default. In the live voice screen, choose **Enable Camera Awareness** and grant the operating system's camera permission. A visible camera preview and active indicator appear. When Zara detects a new speech turn, the app can send one reduced-size still image (not a continuous video stream) as context to the OpenAI Realtime session. Camera tracks are stopped when you turn the feature off or stop the voice session. The feature requires the OpenAI Realtime service and a configured `OPENAI_API_KEY`.
+Camera awareness is optional and off by default. In the live voice screen, choose **Enable Camera Awareness** and grant the operating system's camera permission. A visible camera preview and active indicator appear. When Zara detects a new speech turn, the app can send one reduced-size still image (not a continuous video stream) as context to the configured vision model. With OpenAI Realtime enabled, the still goes through the Realtime session; in Cloudflare mode, it is analyzed by Moondream through `/api/ai-vision`. Camera tracks are stopped when you turn the feature off or stop the voice session.
 
-## Required Cloudflare secret for voice
+## Cloudflare Workers AI (default)
+
+Configure the Cloudflare Pages project with an `AI` binding for **both Production and Preview**. The `AI` binding is used server-side by these routes:
+
+- Chat, memory reflection, round-table, and code generation: `@cf/google/gemma-4-26b-a4b-it`.
+- Camera understanding (opt-in snapshots only): `@cf/moondream/moondream3.1-9B-A2B`.
+- Image generation: `@cf/black-forest-labs/flux-2-klein-9b`.
+- Speech recognition for turn-based voice: `@cf/openai/whisper`.
+- English text-to-speech: `@cf/deepgram/aura-1`.
+
+With no OpenAI key, Zara records a speech segment locally, stops it after a pause, sends the audio for transcription, gets a Gemma response, and speaks it. Urdu/mixed-language output uses the browser's installed speech synthesis voice when available. This is a turn-based fallback, not a full-duplex Realtime voice stream.
+
+## Optional OpenAI Realtime and web search
 
 Add `OPENAI_API_KEY` in Cloudflare Dashboard → Workers & Pages → `zara` → Settings → Variables and Secrets → Add → Secret. Configure it for **Production and Preview**. Do not put it in a `VITE_*` variable, GitHub source, or browser code.
 
-The old `GEMINI_API_KEY` is not needed for the live voice route. Some legacy text, image, code, and stand-alone TTS endpoints still use Gemini until migrated.
+When configured:
+- `/api/live-token` creates a short-lived Realtime client secret.
+- Voice uses model `gpt-realtime-2.1-mini` over WebRTC.
+- Live web search is available through the hosted OpenAI web-search tool.
 
-## OpenAI live voice
+The browser never receives the standard API key. The Cloudflare Workers AI path remains available for ordinary chat, code, image, speech recognition and vision requests.
 
-- Model: `gpt-realtime-2.1-mini`
-- Browser transport: WebRTC microphone and remote audio tracks.
-- Authentication: `/api/live-token` uses the Cloudflare-only `OPENAI_API_KEY` to create an ephemeral Realtime client secret. The browser never receives the standard API key.
-- Urdu: instructions prioritize natural Pakistani Urdu, Roman Urdu, and English. Input transcription is set to `gpt-live-transcribe` with Urdu guidance.
-- Voice choices: female-style group `coral`, `shimmer`, `marin`, `sage`; male-style group `ash`, `echo`, `cedar`, `verse`. OpenAI publishes these as voice names, not as guaranteed gender labels; the groups are app-level sound/style presets.
+Optional:
+- `GEMINI_API_KEY` for legacy provider fallback (including Urdu cloud TTS when configured).
+- `SUPABASE_URL` and `SUPABASE_ANON_KEY` for server-side Supabase JWT validation.
+- `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for browser Supabase.
+- `ALLOWED_ORIGIN` for extra trusted origins.
+
+Provider configuration can be inspected at `/api/health`. It reports whether the AI binding and optional providers are configured; it does not expose keys.
 
 ## Web search
 
