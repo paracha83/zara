@@ -15,7 +15,7 @@ const makeChar = (overrides: Partial<Character>): Character => ({
   name: 'Zara',
   gender: 'female',
   grammar_gender: 'feminine',
-  voice_name: 'Kore',
+  voice_name: 'coral',
   look_id: 'wavy_hair',
   age: 24,
   vibe: 'Calm',
@@ -30,8 +30,8 @@ const makeChar = (overrides: Partial<Character>): Character => ({
 });
 
 test('getVoicesForGender returns gender-filtered voices', () => {
-  assert.deepEqual(getVoicesForGender('female'), ['Kore', 'Aoede', 'Leda', 'Zephyr']);
-  assert.deepEqual(getVoicesForGender('male'), ['Puck', 'Charon', 'Fenrir', 'Orus']);
+  assert.deepEqual(getVoicesForGender('female'), ['coral', 'shimmer', 'marin', 'sage']);
+  assert.deepEqual(getVoicesForGender('male'), ['ash', 'echo', 'cedar', 'verse']);
 });
 
 test('getGrammarGender maps male->masculine and female->feminine', () => {
@@ -40,21 +40,21 @@ test('getGrammarGender maps male->masculine and female->feminine', () => {
 });
 
 test('resolveEffectiveVoice respects auto vs male/female global override', () => {
-  const zara = makeChar({ gender: 'female', voice_name: 'Aoede' });
+  const zara = makeChar({ gender: 'female', voice_name: 'shimmer' });
   assert.deepEqual(resolveEffectiveVoice(zara, 'auto'), {
     gender: 'female',
-    voiceName: 'Aoede',
+    voiceName: 'shimmer',
     grammarGender: 'feminine',
   });
   assert.deepEqual(resolveEffectiveVoice(zara, 'male'), {
     gender: 'male',
-    voiceName: 'Puck',
+    voiceName: 'ash',
     grammarGender: 'masculine',
   });
 });
 
 test('applyCharacterSettingsToAll updates owned characters and leaves system characters untouched', () => {
-  const owned = makeChar({ id: 'c1', is_system: false, gender: 'female', voice_name: 'Kore' });
+  const owned = makeChar({ id: 'c1', is_system: false, gender: 'female', voice_name: 'coral' });
   const systemChar = makeChar({
     id: 'sys-1',
     owner_id: null,
@@ -62,7 +62,7 @@ test('applyCharacterSettingsToAll updates owned characters and leaves system cha
     name: 'Sufi Baba',
     gender: 'male',
     grammar_gender: 'masculine',
-    voice_name: 'Charon',
+    voice_name: 'echo',
     language_style: 'urdu',
   });
 
@@ -70,7 +70,7 @@ test('applyCharacterSettingsToAll updates owned characters and leaves system cha
     characters: [owned, systemChar],
     template: {
       gender: 'male',
-      voice_name: 'Fenrir',
+      voice_name: 'cedar',
       language_style: 'english',
       speaking_speed: 1.2,
       emotions: ['josh'],
@@ -81,11 +81,11 @@ test('applyCharacterSettingsToAll updates owned characters and leaves system cha
 
   assert.equal(updated[0].gender, 'male');
   assert.equal(updated[0].grammar_gender, 'masculine');
-  assert.equal(updated[0].voice_name, 'Fenrir');
+  assert.equal(updated[0].voice_name, 'cedar');
   assert.equal(updated[0].language_style, 'english');
   assert.equal(updated[0].speaking_speed, 1.2);
   // System character remains unchanged
   assert.equal(updated[1].gender, 'male');
-  assert.equal(updated[1].voice_name, 'Charon');
+  assert.equal(updated[1].voice_name, 'echo');
   assert.equal(updated[1].language_style, 'urdu');
 });
