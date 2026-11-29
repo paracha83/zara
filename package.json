@@ -10,9 +10,14 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/features/characters/*.test.ts src/features/memory/*.test.ts src/features/onboarding/*.test.ts"
+    "test": "tsx --test src/features/characters/*.test.ts src/features/memory/*.test.ts src/features/onboarding/*.test.ts",
+    "desktop:dev": "vite --host 127.0.0.1 --port 5173",
+    "desktop:build": "vite build --mode desktop",
+    "tauri": "tauri"
   },
-  "engines": { "node": ">=20.0.0" },
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "dependencies": {
     "@google/genai": "^3.6.1",
     "@supabase/supabase-js": "^2.119.2",
@@ -29,7 +34,9 @@
     "react-router-dom": "^7.18.7",
     "vite": "^8.3.0",
     "ws": "^8.23.1",
-    "zustand": "^5.1.0"
+    "zustand": "^5.1.0",
+    "@tauri-apps/api": "^2.0.0",
+    "@tauri-apps/plugin-autostart": "^2.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
@@ -40,6 +47,7 @@
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "@types/express": "^4.17.21",
+    "@tauri-apps/cli": "^2.0.0"
   }
 }
