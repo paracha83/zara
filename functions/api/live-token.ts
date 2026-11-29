@@ -45,7 +45,7 @@ export const onRequestPost=async({request,env}:{request:Request;env:Env})=>{
      instructions:instructions+"\n\nSpeak in natural everyday Pakistani Urdu when the user speaks Urdu, and understand Urdu script, Roman Urdu, and English. Use locally natural Urdu pronunciation and the right feminine or masculine grammar for your character. Sound warm, emotionally expressive and conversational, never like a formal announcer. Be truthful that you are an AI.",
      output_modalities:["audio"],
      audio:{
-      input:{transcription:{model:"gpt-live-transcribe",language:"ur"},noise_reduction:{type:"near_field"},turn_detection:{type:"server_vad",threshold:0.5,prefix_padding_ms:300,silence_duration_ms:550}},
+      input:{transcription:{model:"gpt-live-transcribe",languages:["ur"]},noise_reduction:{type:"near_field"},turn_detection:{type:"server_vad",threshold:0.5,prefix_padding_ms:300,silence_duration_ms:550}},
       output:{voice,speed:1.0}
      },
      tools,tool_choice:"auto",max_output_tokens:2048
