@@ -25,8 +25,11 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: E
     return Response.json({ error: "Upload an audio recording to transcribe." }, { status: 415, headers });
   }
   const audio = new Uint8Array(await request.arrayBuffer());
-  if (!audio.byteLength || audio.byteLength > 10_000_000) {
-    return Response.json({ error: "Audio is empty or exceeds the supported size." }, { status: 413, headers });
+  if (!audio.byteLength) {
+    return Response.json({ error: "Audio recording is empty." }, { status: 400, headers });
+  }
+  if (audio.byteLength > 10_000_000) {
+    return Response.json({ error: "Audio exceeds the supported size." }, { status: 413, headers });
   }
   const quota = await incrementUsageCounter(env, request, "voice_turns");
   if (!quota.allowed) {
