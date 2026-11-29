@@ -422,10 +422,10 @@ export function useVoiceSession() {
           for (let i = 0; i < sample.length; i++) sum += sample[i] * sample[i];
           const rms = Math.sqrt(sum / sample.length);
           setAudioLevel(Math.min(1, rms * 8));
-          if (!recorder && rms > 0.022 && !workersProcessingRef.current) {
+          if (!recorder && rms > 0.014 && !workersProcessingRef.current) {
             beginRecording();
           } else if (recorder) {
-            if (rms < 0.012) {
+            if (rms < 0.008) {
               if (!quietSince) quietSince = Date.now();
               if (Date.now() - quietSince > 900 && Date.now() - recordingStartedAt > 650) stopRecording();
             } else { quietSince = 0; }
