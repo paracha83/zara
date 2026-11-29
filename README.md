@@ -1,39 +1,46 @@
-# Zara — Real-Time Urdu Voice Assistant
+# Zara — OpenAI Realtime Urdu Voice Assistant
 
-Zara is a React + Vite voice companion deployed on Cloudflare Pages. It uses Gemini Live for low-latency two-way voice conversations and Gemini TTS for spoken text replies.
+Zara is a React + Vite voice companion deployed on Cloudflare Pages. Live voice uses OpenAI Realtime over browser WebRTC and a short-lived client secret minted by a Cloudflare Pages Function.
 
-## Required Cloudflare secret
+## Required Cloudflare secret for voice
 
-Add `GEMINI_API_KEY` in Cloudflare Dashboard → Workers & Pages → `zara` → Settings → Variables and Secrets → Add → Secret. Configure it for **Production and Preview**. Never commit the API key or expose it in a `VITE_*` variable.
+Add `OPENAI_API_KEY` in Cloudflare Dashboard → Workers & Pages → `zara` → Settings → Variables and Secrets → Add → Secret. Configure it for **Production and Preview**. Do not put it in a `VITE_*` variable, GitHub source, or browser code.
+
+The old `GEMINI_API_KEY` is not needed for the live voice route. Some legacy text, image, code, and stand-alone TTS endpoints still use Gemini until migrated.
+
+## OpenAI live voice
+
+- Model: `gpt-realtime-2.1-mini`
+- Browser transport: WebRTC microphone and remote audio tracks.
+- Authentication: `/api/live-token` uses the Cloudflare-only `OPENAI_API_KEY` to create an ephemeral Realtime client secret. The browser never receives the standard API key.
+- Urdu: instructions prioritize natural Pakistani Urdu, Roman Urdu, and English. Input transcription is set to `gpt-live-transcribe` with Urdu guidance.
+- Voice choices: female-style group `coral`, `shimmer`, `marin`, `sage`; male-style group `ash`, `echo`, `cedar`, `verse`. OpenAI publishes these as voice names, not as guaranteed gender labels; the groups are app-level sound/style presets.
+
+## Web search
+
+When the user's Web Search skill is enabled, Zara can call `search_web`. Cloudflare sends a Responses API request to `gpt-6.2-astra` with the hosted `web_search` tool and returns cited source URLs. This is an internet search integration, not a Chrome extension API.
+
+## Configuration
+
+Required for live voice and web search:
+- `OPENAI_API_KEY` (Cloudflare Pages secret, Production and Preview).
 
 Optional:
-- `SUPABASE_URL` and `SUPABASE_ANON_KEY`: validate access tokens when Supabase Auth is enabled.
-- `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`: browser Supabase client values.
-- `ALLOWED_ORIGIN`: comma-separated extra trusted origins.
-- `CF_AI_GATEWAY_BASE_URL`: full Gemini endpoint through Cloudflare AI Gateway. Leave unset to use Google directly.
-
-Without Supabase, the app continues to support its local/demo experience. API calls are same-origin restricted and have best-effort per-isolate usage limits. For account-wide quotas, add Cloudflare Rate Limiting rules or a durable quota store.
-
-## How real-time voice works
-
-1. Browser calls `POST /api/live-token`.
-2. The Pages Function verifies the origin and optional Supabase session, checks an IP usage window, and requests a single-use short-lived Gemini ephemeral token.
-3. Browser connects directly to Gemini Live using the constrained WebSocket endpoint and that one-use token. The long-lived Gemini API key never reaches the browser.
-4. 16 kHz microphone PCM is streamed to Gemini; 24 kHz PCM, transcriptions and tool calls are streamed back.
-5. The selected voice is applied when the Live session is configured.
-
-Female voice presets: Kore, Aoede, Leda, Zephyr. Male voice presets: Charon, Puck, Fenrir, Orus. The Live model supports multilingual voice conversation (70 languages); the assistant system prompt directs natural Pakistani Urdu and gender-appropriate Urdu grammar.
+- `SUPABASE_URL` and `SUPABASE_ANON_KEY` for server-side Supabase JWT validation.
+- `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for browser Supabase.
+- `ALLOWED_ORIGIN` for extra trusted origins.
+- `GEMINI_API_KEY` for legacy text/image/code utilities only.
 
 ## Local development
 
 ```bash
 npm install
 cp .env.example .env
-# Set GEMINI_API_KEY in .env
+# Set OPENAI_API_KEY in .env for live voice
 npm run dev
 ```
 
-## Verification
+## Checks
 
 ```bash
 npm run lint
@@ -41,12 +48,4 @@ npm test
 npm run build
 ```
 
-## Model selection
-
-- Live audio: `gemini-3.8-live`
-- Fast text: `gemini-3.5-flash-lite`
-- Deep thinking / code generation: `gemini-3.8-flash`
-- Text-to-speech: `gemini-3.1-flash-tts-preview`
-- Image generation: `gemini-3.1-flash-lite-image`
-
-The TTS endpoint wraps returned 24 kHz PCM audio in a valid WAV container before playback.
+Chrome asks for microphone permission when the app requests it over HTTPS. A normal website opened in Chrome does not automatically gain access to other tabs, websites, bookmarks, or desktop apps. Those actions need a user-approved extension with explicit permissions or a dedicated browser-control backend.
