@@ -1,0 +1,148 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VOXA — Intro Speaking (Mobile)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#3FD0E0',
+        'on-primary': '#02070B',
+        'primary-container': '#00363C',
+        'on-primary-container': '#CCF9FF',
+        'accent-teal': '#5EEAD4',
+        'accent-skills': '#34D399',
+        'accent-character': '#F87171',
+        'accent-settings': '#CBD5E1',
+        'surface': '#02070B',
+        'surface-container-low': '#050D14',
+        'surface-container': '#0A1620',
+        'surface-container-high': '#10202D',
+        'on-surface': '#FFFFFF',
+        'on-surface-variant': '#8A9BA8',
+        'outline': '#3FD0E0',
+        'outline-variant': '#1E4D53',
+        'error': '#F87171',
+        'on-error': '#02070B',
+      },
+      borderRadius: {
+        'none': '0px',
+        'xs': '2px',
+        'sm': '4px',
+        'DEFAULT': '4px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Barlow Condensed"', 'sans-serif'],
+        'headline': ['"Barlow Condensed"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"JetBrains Mono"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['56px', { lineHeight: '60px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['40px', { lineHeight: '44px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-md': ['28px', { lineHeight: '32px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '1.5px', fontWeight: '500' }],
+        'label-md': ['11px', { lineHeight: '16px', letterSpacing: '1.8px', fontWeight: '500' }],
+        'label-sm': ['10px', { lineHeight: '14px', letterSpacing: '1.6px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '300ms',
+        'hologram-breathe': '4000ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'hologram-breathe': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'hologram-breathe': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&amp;family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface antialiased selection:bg-primary selection:text-on-primary">
+  <div class="relative min-h-[884px] overflow-hidden bg-surface flex flex-col justify-between" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <header class="relative z-20 w-full px-gutter-md pt-gutter-md flex items-center justify-between">
+      <div class="flex items-center gap-gutter-sm">
+        <span class="inline-flex items-center justify-center w-7 h-7 border border-outline bg-primary-container/50 text-primary">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">graphic_eq</span>
+        </span>
+        <span class="font-headline text-title-lg tracking-wider text-on-surface" data-design-text-token="title-lg">ZARA</span>
+      </div>
+    </header>
+
+    <main class="relative z-10 flex-1 w-full px-gutter-md py-gutter-lg flex flex-col items-center justify-center gap-gutter-xl text-center">
+
+      <div class="relative w-60 h-60 flex items-center justify-center">
+        <svg class="absolute inset-0 w-full h-full opacity-80" viewBox="0 0 240 240" fill="none" aria-hidden="true">
+          <circle cx="120" cy="120" r="114" stroke="#3FD0E0" stroke-width="1" stroke-opacity="0.35" stroke-dasharray="3 5"></circle>
+        </svg>
+        <div class="w-48 h-60 rounded-full overflow-hidden flex items-center justify-center">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCFYKRqY-4rs8TyblDqsEYIDpzHZrIYW_IwMt8FJXUStDIDFcCFyWUELGC73gkL4fbwwX1eiNLh4-9TYs95aC2ZdeT5luXM9VlMxw-JDInobyqchxrdzochzT-pMWSgRTNZk1-gtDEvoukXSzSBz0JF_hK2NJLYPYD7cv6-wuyJRa-pm03Z89pRIa5NuK_E--EtEOXSlUut6c6YOBtLIfFqfXfe9lsSXoELZlMWKzJkl9ET9QLhDcG79n0z4A" alt="Zara holographic AI bust speaking" class="w-full h-full object-cover object-top mix-blend-lighten">
+        </div>
+      </div>
+
+      <div class="flex flex-col items-center gap-gutter-md">
+        <span class="font-label text-label-sm text-primary uppercase" data-design-text-token="label-sm">STEP 6 OF 9 | ZARA IS SPEAKING</span>
+        <h1 class="font-display text-headline-lg-mobile text-on-surface text-balance" data-design-text-token="headline-lg-mobile">
+          &#34;Hey Aarav, I&#39;m Zara—your voice companion. <span class="text-on-surface-variant">Ready whenever you want to talk.&#34;</span>
+        </h1>
+        <a href="#quiz" class="font-body text-body-md text-on-surface-variant underline underline-offset-4" data-design-text-token="body-md">Skip</a>
+      </div>
+    </main>
+
+    <footer class="relative z-20 w-full px-gutter-md pb-gutter-md flex items-center justify-between">
+      <div class="flex items-center gap-1" aria-label="Step 6 of 9">
+        <span class="w-4 h-1.5 bg-primary/70"></span>
+        <span class="w-4 h-1.5 bg-primary/70"></span>
+        <span class="w-4 h-1.5 bg-primary/70"></span>
+        <span class="w-4 h-1.5 bg-primary/70"></span>
+        <span class="w-4 h-1.5 bg-primary/70"></span>
+        <span class="w-4 h-1.5 bg-primary"></span>
+        <span class="w-4 h-1.5 bg-surface-container-high"></span>
+        <span class="w-4 h-1.5 bg-surface-container-high"></span>
+        <span class="w-4 h-1.5 bg-surface-container-high"></span>
+      </div>
+      <button type="button" class="inline-flex items-center gap-gutter-xs font-label text-label-sm text-on-surface-variant uppercase" data-design-text-token="label-sm">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">music_off</span>
+        Music off
+      </button>
+    </footer>
+
+  </div>
+
+
+</body></html>

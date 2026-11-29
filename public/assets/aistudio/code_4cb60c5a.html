@@ -1,0 +1,160 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VOXA — Character Manager (Mobile)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#3FD0E0',
+        'on-primary': '#02070B',
+        'primary-container': '#00363C',
+        'on-primary-container': '#CCF9FF',
+        'accent-teal': '#5EEAD4',
+        'accent-skills': '#34D399',
+        'accent-character': '#F87171',
+        'accent-settings': '#CBD5E1',
+        'surface': '#02070B',
+        'surface-container-low': '#050D14',
+        'surface-container': '#0A1620',
+        'surface-container-high': '#10202D',
+        'on-surface': '#FFFFFF',
+        'on-surface-variant': '#8A9BA8',
+        'outline': '#3FD0E0',
+        'outline-variant': '#1E4D53',
+        'error': '#F87171',
+        'on-error': '#02070B',
+      },
+      borderRadius: {
+        'none': '0px',
+        'xs': '2px',
+        'sm': '4px',
+        'DEFAULT': '4px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Barlow Condensed"', 'sans-serif'],
+        'headline': ['"Barlow Condensed"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"JetBrains Mono"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['56px', { lineHeight: '60px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['40px', { lineHeight: '44px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-md': ['28px', { lineHeight: '32px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '1.5px', fontWeight: '500' }],
+        'label-md': ['11px', { lineHeight: '16px', letterSpacing: '1.8px', fontWeight: '500' }],
+        'label-sm': ['10px', { lineHeight: '14px', letterSpacing: '1.6px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '300ms',
+        'hologram-breathe': '4000ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'hologram-breathe': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'hologram-breathe': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&amp;family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface antialiased selection:bg-accent-character selection:text-on-primary">
+  <div class="relative min-h-[884px] overflow-hidden bg-surface flex flex-col justify-between" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <header class="px-gutter-md pt-gutter-md pb-gutter-sm border-b border-outline-variant flex items-center justify-between">
+      <div class="flex items-center gap-gutter-sm">
+        <span class="w-2.5 h-2.5 rounded-full bg-accent-character" aria-hidden="true"></span>
+        <h1 class="font-headline text-headline-lg-mobile text-on-surface uppercase" data-design-text-token="headline-lg-mobile">Characters</h1>
+      </div>
+      <button type="button" aria-label="Close" class="w-9 h-9 border border-outline-variant bg-surface-container flex items-center justify-center text-on-surface-variant">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+      </button>
+    </header>
+
+    <main class="flex-1 px-gutter-md py-gutter-md flex flex-col gap-gutter-md">
+      <!-- Horizontal Roster Strip -->
+      <div class="flex items-center gap-gutter-sm overflow-x-auto pb-1">
+        <div class="shrink-0 bg-surface-container border border-accent-character px-gutter-md py-gutter-xs flex items-center gap-gutter-xs">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCFYKRqY-4rs8TyblDqsEYIDpzHZrIYW_IwMt8FJXUStDIDFcCFyWUELGC73gkL4fbwwX1eiNLh4-9TYs95aC2ZdeT5luXM9VlMxw-JDInobyqchxrdzochzT-pMWSgRTNZk1-gtDEvoukXSzSBz0JF_hK2NJLYPYD7cv6-wuyJRa-pm03Z89pRIa5NuK_E--EtEOXSlUut6c6YOBtLIfFqfXfe9lsSXoELZlMWKzJkl9ET9QLhDcG79n0z4A" alt="Zara" class="w-8 h-8 rounded-full object-cover object-top">
+          <span class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Zara</span>
+        </div>
+        <div class="shrink-0 bg-surface-container-low border border-outline-variant px-gutter-md py-gutter-xs flex items-center gap-gutter-xs">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrA2aaJmTBmGDPfA-otLiWcCU8y6mZdfFadaAYlQJR-GF13I5bBFSG9PpQqIATQ_c4Wk7BsEVKDRavqHPrCGxr2lyKllMgfSYgpmMgtTMw45_JmCmRXqCcfnxvQsu-p5PIMYGcb5I-0BseFG9wRwoGwakFas4cBo0Qszp7Qj59gQV3Calz1H_mObemUqr1fAQFCgau3HuPX1kVCGIVWfIVbh3rXKxP2-mQgny3iW13cuLG-aSXcSGzf5" alt="Sufi Baba" class="w-8 h-8 rounded-full object-cover object-top">
+          <span class="font-title text-title-md text-on-surface-variant" data-design-text-token="title-md">Sufi Baba</span>
+        </div>
+        <div class="shrink-0 bg-surface-container-low border border-outline-variant px-gutter-md py-gutter-xs flex items-center gap-gutter-xs">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBgeuzeupZ-1GaM7eqc8ybBd9tyWJwXb93Jh5UhW4EzaAGeQBa46VewgPa9bA5IClVPmbU_EQTqyOa6I3nyMhSykGKMcmnI2EFN1TnyinXe5XNhjF0hnAp1DOJrCcck-tb3DOn1DzHzAeXSYzX1NSXeMR0-w5XdqexrYTS3yWs1QCdLXNIVu_rkd91I9HyThXuheSyOR43J3PahIQ3lTA5s-Haeyxj-dRzT3jXV6nbs77kafwrHyg" alt="Meera" class="w-8 h-8 rounded-full object-cover object-top">
+          <span class="font-title text-title-md text-on-surface-variant" data-design-text-token="title-md">Meera</span>
+        </div>
+      </div>
+
+      <!-- Edit Form -->
+      <section class="bg-surface-container-low border border-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+        <label for="char-name-m" class="font-label text-label-sm text-accent-character uppercase" data-design-text-token="label-sm">Name</label>
+        <input id="char-name-m" type="text" value="Zara" class="bg-surface-container border border-outline-variant px-gutter-md py-gutter-xs font-title text-title-md text-on-surface focus:ring-0">
+
+        <span class="font-label text-label-sm text-accent-character uppercase pt-1" data-design-text-token="label-sm">Language Style</span>
+        <select class="bg-surface-container border border-outline-variant px-gutter-md py-gutter-xs font-body text-body-md text-on-surface focus:ring-0">
+          <option>Mix (Urdu / Hindi / English)</option>
+        </select>
+
+        <span class="font-label text-label-sm text-accent-character uppercase pt-1" data-design-text-token="label-sm">Emotions</span>
+        <div class="flex flex-wrap gap-1">
+          <span class="px-gutter-sm py-0.5 bg-accent-character text-on-error font-label text-label-sm uppercase" data-design-text-token="label-sm">khushi</span>
+          <span class="px-gutter-sm py-0.5 bg-accent-character text-on-error font-label text-label-sm uppercase" data-design-text-token="label-sm">hamdardi</span>
+          <span class="px-gutter-sm py-0.5 bg-surface-container border border-outline-variant text-on-surface-variant font-label text-label-sm uppercase" data-design-text-token="label-sm">josh</span>
+          <span class="px-gutter-sm py-0.5 bg-surface-container border border-outline-variant text-on-surface-variant font-label text-label-sm uppercase" data-design-text-token="label-sm">udaasi</span>
+          <span class="px-gutter-sm py-0.5 bg-surface-container border border-outline-variant text-on-surface-variant font-label text-label-sm uppercase" data-design-text-token="label-sm">hairat</span>
+        </div>
+      </section>
+    </main>
+
+    <footer class="sticky bottom-0 bg-surface-container border-t border-accent-character/60 p-gutter-md flex flex-col gap-gutter-sm">
+      <div class="flex items-center justify-between">
+        <span class="font-label text-label-sm text-on-surface uppercase" data-design-text-token="label-sm">APPLY TO ALL</span>
+        <span class="inline-flex items-center w-10 h-5 bg-accent-character rounded-full p-0.5 justify-end"><span class="w-4 h-4 rounded-full bg-on-error"></span></span>
+      </div>
+      <div class="grid grid-cols-2 gap-gutter-sm">
+        <button type="button" class="py-gutter-xs border border-error text-error font-label text-label-md uppercase" data-design-text-token="label-md">Delete</button>
+        <button type="button" class="py-gutter-xs bg-accent-character text-on-error font-label text-label-md uppercase" data-design-text-token="label-md">Save</button>
+      </div>
+    </footer>
+
+  </div>
+
+
+</body></html>

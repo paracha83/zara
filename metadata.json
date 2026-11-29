@@ -1,0 +1,6 @@
+{
+  "name": "VOXA",
+  "description": "Futuristic holographic voice AI companion with customizable characters, persistent memory, tool skills, and multi-character round-table conversations.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

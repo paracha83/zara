@@ -1,0 +1,219 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VOXA — Choose Look (Desktop)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#3FD0E0',
+        'on-primary': '#02070B',
+        'primary-container': '#00363C',
+        'on-primary-container': '#CCF9FF',
+        'accent-teal': '#5EEAD4',
+        'accent-skills': '#34D399',
+        'accent-character': '#F87171',
+        'accent-settings': '#CBD5E1',
+        'surface': '#02070B',
+        'surface-container-low': '#050D14',
+        'surface-container': '#0A1620',
+        'surface-container-high': '#10202D',
+        'on-surface': '#FFFFFF',
+        'on-surface-variant': '#8A9BA8',
+        'outline': '#3FD0E0',
+        'outline-variant': '#1E4D53',
+        'error': '#F87171',
+        'on-error': '#02070B',
+      },
+      borderRadius: {
+        'none': '0px',
+        'xs': '2px',
+        'sm': '4px',
+        'DEFAULT': '4px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Barlow Condensed"', 'sans-serif'],
+        'headline': ['"Barlow Condensed"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"JetBrains Mono"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['56px', { lineHeight: '60px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['40px', { lineHeight: '44px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-md': ['28px', { lineHeight: '32px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '1.5px', fontWeight: '500' }],
+        'label-md': ['11px', { lineHeight: '16px', letterSpacing: '1.8px', fontWeight: '500' }],
+        'label-sm': ['10px', { lineHeight: '14px', letterSpacing: '1.6px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '300ms',
+        'hologram-breathe': '4000ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'hologram-breathe': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'hologram-breathe': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&amp;family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .perspective-grid {
+      background-image:
+        linear-gradient(to right, rgba(63, 208, 224, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(63, 208, 224, 0.08) 1px, transparent 1px);
+      background-size: 48px 48px;
+      transform: perspective(600px) rotateX(68deg);
+      transform-origin: center bottom;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface antialiased selection:bg-primary selection:text-on-primary">
+  <div class="relative min-h-[1024px] overflow-hidden bg-surface flex flex-col justify-between" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Background vignette & perspective grid floor -->
+    <div class="pointer-events-none absolute inset-0" aria-hidden="true">
+      <div class="absolute inset-0 bg-[radial-gradient(circle_at_50%_48%,rgba(63,208,224,0.12),transparent_55%)]"></div>
+      <div class="absolute inset-x-0 bottom-0 h-72 overflow-hidden opacity-65">
+        <div class="perspective-grid w-full h-full"></div>
+      </div>
+    </div>
+
+    <header class="relative z-20 w-full max-w-[1280px] mx-auto px-gutter-xl pt-gutter-lg flex items-center justify-between">
+      <div class="flex items-center gap-gutter-sm">
+        <span class="inline-flex items-center justify-center w-8 h-8 border border-outline bg-primary-container/50 text-primary">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">graphic_eq</span>
+        </span>
+        <span class="font-headline text-headline-md tracking-wider text-on-surface" data-design-text-token="headline-md">VOXA</span>
+      </div>
+      <span class="font-label text-label-md text-primary uppercase" data-design-text-token="label-md">STEP 4 OF 9</span>
+    </header>
+
+    <main class="relative z-10 flex-1 w-full max-w-[1200px] mx-auto px-gutter-xl py-gutter-lg flex flex-col items-center justify-center gap-gutter-lg">
+
+      <div class="text-center flex flex-col items-center gap-gutter-xs">
+        <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="display-lg" class="font-display text-display-lg text-on-surface">Choose her <span class="text-on-surface-variant">look.</span></h1>
+        <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Same voice, same personality. Only the look changes.</p>
+      </div>
+
+      <!-- 3D-Style Carousel -->
+      <div class="w-full flex items-center justify-between gap-gutter-lg">
+        <!-- Left Circular Arrow -->
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Previous look" class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-surface-container border border-outline text-primary hover:bg-primary hover:text-on-primary shrink-0">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">chevron_left</span>
+        </button>
+
+        <!-- 3 Busts Stage -->
+        <div class="flex-1 grid grid-cols-1 lg:grid-cols-3 items-center gap-gutter-lg">
+          <!-- Left Bust (Short bob, smaller & dimmer) -->
+          <div class="hidden lg:flex flex-col items-center gap-gutter-sm scale-90">
+            <div class="w-40 h-56 rounded-full overflow-hidden flex items-center justify-center opacity-45">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBgeuzeupZ-1GaM7eqc8ybBd9tyWJwXb93Jh5UhW4EzaAGeQBa46VewgPa9bA5IClVPmbU_EQTqyOa6I3nyMhSykGKMcmnI2EFN1TnyinXe5XNhjF0hnAp1DOJrCcck-tb3DOn1DzHzAeXSYzX1NSXeMR0-w5XdqexrYTS3yWs1QCdLXNIVu_rkd91I9HyThXuheSyOR43J3PahIQ3lTA5s-Haeyxj-dRzT3jXV6nbs77kafwrHyg" alt="Short bob hologram look" class="w-full h-full object-cover object-top mix-blend-lighten">
+            </div>
+            <div class="w-32 h-3 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(63,208,224,0.4)_0%,transparent_75%)] opacity-45" aria-hidden="true"></div>
+            <span class="font-title text-title-md text-on-surface-variant" data-design-text-token="title-md">Short bob</span>
+          </div>
+
+          <!-- Center Bust (Wavy hair, large & bright) -->
+          <div class="flex flex-col items-center gap-gutter-sm">
+            <div class="relative w-72 h-72 flex items-center justify-center">
+              <svg class="absolute inset-0 w-full h-full opacity-80" viewBox="0 0 288 288" fill="none" aria-hidden="true">
+                <circle cx="144" cy="144" r="136" stroke="#3FD0E0" stroke-width="1" stroke-opacity="0.4" stroke-dasharray="3 6"></circle>
+                <circle cx="144" cy="144" r="122" stroke="#5EEAD4" stroke-width="1" stroke-opacity="0.25"></circle>
+              </svg>
+              <div class="relative w-56 h-72 rounded-full overflow-hidden flex items-center justify-center">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrCFYKRqY-4rs8TyblDqsEYIDpzHZrIYW_IwMt8FJXUStDIDFcCFyWUELGC73gkL4fbwwX1eiNLh4-9TYs95aC2ZdeT5luXM9VlMxw-JDInobyqchxrdzochzT-pMWSgRTNZk1-gtDEvoukXSzSBz0JF_hK2NJLYPYD7cv6-wuyJRa-pm03Z89pRIa5NuK_E--EtEOXSlUut6c6YOBtLIfFqfXfe9lsSXoELZlMWKzJkl9ET9QLhDcG79n0z4A" alt="Wavy hair hologram look" class="w-full h-full object-cover object-top mix-blend-lighten">
+              </div>
+            </div>
+            <div class="w-52 h-4 -mt-3 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(63,208,224,0.75)_0%,rgba(63,208,224,0.15)_55%,transparent_75%)]" aria-hidden="true"></div>
+            <div class="text-center flex flex-col items-center gap-1 mt-gutter-xs">
+              <span class="font-title text-title-lg text-on-surface" data-design-text-token="title-lg">Wavy hair</span>
+              <span class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Long, flowing waves</span>
+            </div>
+          </div>
+
+          <!-- Right Bust (Straight hair, smaller & dimmer) -->
+          <div class="hidden lg:flex flex-col items-center gap-gutter-sm scale-90">
+            <div class="w-40 h-56 rounded-full overflow-hidden flex items-center justify-center opacity-45">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBJq8pmkrpsVrComi-LaXaXH31H70oompHxXezy3LGkCSGJRnQEoVXIut42rW9lCfMFmhQsFQUE6H2jebdotJi09QsP_kTP38i2PsfOG3nd4obABSPc2LRejS__cTmSTPVcRaN-G_2_Tlh_jj5mZyUoDNaIViCeaE7K50UrOJV9kSlTOdC6HdDymNRfvTRQ6rgsVjV8NS5t6dMo1QguNWup0JQQ5zAnOh8GQfswI-vKWzj-lKh_VMHAQZ637Q" alt="Straight hair hologram look" class="w-full h-full object-cover object-top mix-blend-lighten">
+            </div>
+            <div class="w-32 h-3 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(63,208,224,0.4)_0%,transparent_75%)] opacity-45" aria-hidden="true"></div>
+            <span class="font-title text-title-md text-on-surface-variant" data-design-text-token="title-md">Straight hair</span>
+          </div>
+        </div>
+
+        <!-- Right Circular Arrow -->
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Next look" class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-surface-container border border-outline text-primary hover:bg-primary hover:text-on-primary shrink-0">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">chevron_right</span>
+        </button>
+      </div>
+
+      <!-- Buttons: BACK and CHOOSE THIS LOOK -->
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-gutter-md pt-gutter-sm w-full sm:w-auto">
+        <button type="button" class="px-gutter-lg py-gutter-md border border-outline-variant text-on-surface-variant hover:border-outline hover:text-on-surface font-label uppercase" data-design-text-token="label-lg">
+          Back
+        </button>
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-xl py-gutter-md bg-primary-container/60 border border-outline text-on-primary-container rounded-none hover:bg-primary hover:text-on-primary">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">check</span>
+          <span class="font-label uppercase" data-design-text-token="label-lg">Choose This Look</span>
+        </button>
+      </div>
+    </main>
+
+    <!-- Bottom HUD Bar -->
+    <footer class="relative z-20 w-full max-w-[1280px] mx-auto px-gutter-xl pb-gutter-lg flex items-center justify-between">
+      <div class="flex items-center gap-gutter-xs" aria-label="Step 4 of 9">
+        <span class="w-6 h-1.5 bg-primary/70"></span>
+        <span class="w-6 h-1.5 bg-primary/70"></span>
+        <span class="w-6 h-1.5 bg-primary/70"></span>
+        <span class="w-6 h-1.5 bg-primary shadow-[0_0_8px_rgba(63,208,224,0.8)]"></span>
+        <span class="w-6 h-1.5 bg-surface-container-high"></span>
+        <span class="w-6 h-1.5 bg-surface-container-high"></span>
+        <span class="w-6 h-1.5 bg-surface-container-high"></span>
+        <span class="w-6 h-1.5 bg-surface-container-high"></span>
+        <span class="w-6 h-1.5 bg-surface-container-high"></span>
+      </div>
+      <button type="button" class="inline-flex items-center gap-gutter-xs font-label text-label-md text-on-surface-variant hover:text-primary uppercase" data-design-text-token="label-md">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">music_off</span>
+        Music off
+      </button>
+    </footer>
+
+  </div>
+
+
+</body></html>

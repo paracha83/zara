@@ -1,0 +1,245 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VOXA — Main Voice Home (Desktop)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#3FD0E0',
+        'on-primary': '#02070B',
+        'primary-container': '#00363C',
+        'on-primary-container': '#CCF9FF',
+        'accent-teal': '#5EEAD4',
+        'accent-skills': '#34D399',
+        'accent-character': '#F87171',
+        'accent-settings': '#CBD5E1',
+        'surface': '#02070B',
+        'surface-container-low': '#050D14',
+        'surface-container': '#0A1620',
+        'surface-container-high': '#10202D',
+        'on-surface': '#FFFFFF',
+        'on-surface-variant': '#8A9BA8',
+        'outline': '#3FD0E0',
+        'outline-variant': '#1E4D53',
+        'error': '#F87171',
+        'on-error': '#02070B',
+      },
+      borderRadius: {
+        'none': '0px',
+        'xs': '2px',
+        'sm': '4px',
+        'DEFAULT': '4px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Barlow Condensed"', 'sans-serif'],
+        'headline': ['"Barlow Condensed"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"JetBrains Mono"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['56px', { lineHeight: '60px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['40px', { lineHeight: '44px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-md': ['28px', { lineHeight: '32px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '1.5px', fontWeight: '500' }],
+        'label-md': ['11px', { lineHeight: '16px', letterSpacing: '1.8px', fontWeight: '500' }],
+        'label-sm': ['10px', { lineHeight: '14px', letterSpacing: '1.6px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '300ms',
+        'hologram-breathe': '4000ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'hologram-breathe': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'hologram-breathe': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&amp;family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .hex-tab {
+      clip-path: polygon(10px 0%, calc(100% - 10px) 0%, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0% 50%);
+    }
+    .perspective-grid {
+      background-image:
+        linear-gradient(to right, rgba(63, 208, 224, 0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(63, 208, 224, 0.06) 1px, transparent 1px);
+      background-size: 48px 48px;
+      transform: perspective(600px) rotateX(68deg);
+      transform-origin: center bottom;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface antialiased selection:bg-primary selection:text-on-primary">
+  <div class="relative min-h-[1024px] overflow-hidden bg-surface flex flex-col justify-between" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <div class="pointer-events-none absolute inset-0" aria-hidden="true">
+      <div class="absolute inset-0 bg-[radial-gradient(circle_at_42%_48%,rgba(63,208,224,0.12),transparent_52%)]"></div>
+      <div class="absolute inset-x-0 bottom-0 h-56 overflow-hidden opacity-55">
+        <div class="perspective-grid w-full h-full"></div>
+      </div>
+    </div>
+
+    <!-- Top App Bar -->
+    <header class="relative z-20 w-full max-w-[1280px] mx-auto px-gutter-xl pt-gutter-lg flex flex-wrap items-center justify-between gap-gutter-md">
+      <div class="flex items-center gap-gutter-md">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="inline-flex items-center justify-center w-8 h-8 border border-outline bg-primary-container/50 text-primary">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">graphic_eq</span>
+          </span>
+          <span class="font-headline text-headline-md tracking-wider text-on-surface" data-design-text-token="headline-md">VOXA</span>
+        </div>
+        <span class="text-outline-variant">|</span>
+        <span class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Zara</span>
+        <!-- Emotion Indicator Chip -->
+        <span class="inline-flex items-center gap-gutter-xs px-gutter-md py-1 bg-surface-container border border-outline/50 rounded-full font-label text-label-sm text-accent-teal uppercase" data-design-text-token="label-sm">
+          <span class="w-2 h-2 rounded-full bg-accent-teal" aria-hidden="true"></span>
+          Calm
+        </span>
+      </div>
+
+      <!-- Male | Female | Auto Segmented Toggle -->
+      <div class="inline-flex items-center bg-surface-container border border-outline-variant p-1" role="group" aria-label="Voice mode">
+        <button type="button" class="px-gutter-md py-1 font-label text-label-sm text-on-surface-variant uppercase" data-design-text-token="label-sm">Male</button>
+        <button type="button" class="px-gutter-md py-1 bg-primary text-on-primary font-label text-label-sm uppercase" data-design-text-token="label-sm">Female</button>
+        <button type="button" class="px-gutter-md py-1 font-label text-label-sm text-on-surface-variant uppercase" data-design-text-token="label-sm">Auto</button>
+      </div>
+    </header>
+
+    <!-- Main Workspace: Left/Center Hologram + 4 Hex Tabs, Right Collapsible Transcript -->
+    <main class="relative z-10 flex-1 w-full max-w-[1280px] mx-auto px-gutter-xl py-gutter-lg grid grid-cols-1 lg:grid-cols-12 items-center gap-gutter-xl">
+
+      <!-- Center/Left Hologram Stage + Hex Tabs + Mic -->
+      <section class="lg:col-span-8 flex flex-col items-center justify-center gap-gutter-lg">
+        <div class="relative w-full grid grid-cols-1 lg:grid-cols-12 items-center gap-gutter-md">
+
+          <!-- Left Hex Tabs -->
+          <div class="lg:col-span-3 flex flex-row lg:flex-col justify-center lg:justify-between lg:h-64 gap-gutter-md z-10">
+            <button type="button" class="hex-tab bg-surface-container border border-outline/70 px-gutter-md py-gutter-sm flex items-center gap-gutter-sm hover:bg-primary-container/50">
+              <span class="w-2 h-2 rounded-full bg-primary shrink-0" aria-hidden="true"></span>
+              <span class="font-label text-label-md text-primary uppercase" data-design-text-token="label-md">Memory</span>
+            </button>
+            <button type="button" class="hex-tab bg-surface-container border border-accent-skills/70 px-gutter-md py-gutter-sm flex items-center gap-gutter-sm hover:bg-surface-container-high">
+              <span class="w-2 h-2 rounded-full bg-accent-skills shrink-0" aria-hidden="true"></span>
+              <span class="font-label text-label-md text-accent-skills uppercase" data-design-text-token="label-md">Skills</span>
+            </button>
+          </div>
+
+          <!-- Center Hologram + HUD Ring -->
+          <div class="lg:col-span-6 flex flex-col items-center justify-center z-10">
+            <div class="relative w-72 h-72 flex items-center justify-center">
+              <svg class="absolute inset-0 w-full h-full opacity-80" viewBox="0 0 288 288" fill="none" aria-hidden="true">
+                <circle cx="144" cy="144" r="136" stroke="#3FD0E0" stroke-width="1" stroke-opacity="0.4" stroke-dasharray="3 6"></circle>
+                <circle cx="144" cy="144" r="122" stroke="#5EEAD4" stroke-width="1" stroke-opacity="0.25"></circle>
+                <path d="M144 4 V16 M144 272 V284 M4 144 H16 M272 144 H284" stroke="#3FD0E0" stroke-width="1.5"></path>
+              </svg>
+              <div class="w-56 h-72 rounded-full overflow-hidden flex items-center justify-center">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrCFYKRqY-4rs8TyblDqsEYIDpzHZrIYW_IwMt8FJXUStDIDFcCFyWUELGC73gkL4fbwwX1eiNLh4-9TYs95aC2ZdeT5luXM9VlMxw-JDInobyqchxrdzochzT-pMWSgRTNZk1-gtDEvoukXSzSBz0JF_hK2NJLYPYD7cv6-wuyJRa-pm03Z89pRIa5NuK_E--EtEOXSlUut6c6YOBtLIfFqfXfe9lsSXoELZlMWKzJkl9ET9QLhDcG79n0z4A" alt="Zara holographic AI bust" class="w-full h-full object-cover object-top mix-blend-lighten">
+              </div>
+            </div>
+            <div class="w-48 h-4 -mt-3 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(63,208,224,0.7)_0%,transparent_75%)]" aria-hidden="true"></div>
+          </div>
+
+          <!-- Right Hex Tabs -->
+          <div class="lg:col-span-3 flex flex-row lg:flex-col justify-center lg:justify-between lg:h-64 gap-gutter-md z-10">
+            <button type="button" class="hex-tab bg-surface-container border border-accent-character/70 px-gutter-md py-gutter-sm flex items-center justify-end gap-gutter-sm hover:bg-surface-container-high">
+              <span class="font-label text-label-md text-accent-character uppercase" data-design-text-token="label-md">Character</span>
+              <span class="w-2 h-2 rounded-full bg-accent-character shrink-0" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="hex-tab bg-surface-container border border-accent-settings/60 px-gutter-md py-gutter-sm flex items-center justify-end gap-gutter-sm hover:bg-surface-container-high">
+              <span class="font-label text-label-md text-accent-settings uppercase" data-design-text-token="label-md">Settings</span>
+              <span class="w-2 h-2 rounded-full bg-accent-settings shrink-0" aria-hidden="true"></span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Big Circular Mic Button + Listening Pill -->
+        <div class="flex flex-col items-center gap-gutter-sm">
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Microphone listening" class="inline-flex items-center justify-center w-20 h-20 rounded-full bg-surface-container border-2 border-primary text-primary shadow-[0_0_28px_rgba(63,208,224,0.4)] hover:bg-primary hover:text-on-primary">
+            <span class="material-symbols-outlined text-headline-lg" aria-hidden="true">mic</span>
+          </button>
+          <span class="inline-flex items-center gap-gutter-xs px-gutter-md py-1 bg-surface-container border border-outline/50 rounded-full font-label text-label-sm text-primary uppercase" data-design-text-token="label-sm">
+            <span class="w-2 h-2 rounded-full bg-primary" aria-hidden="true"></span>
+            Listening…
+          </span>
+        </div>
+      </section>
+
+      <!-- Right: Collapsible Transcript Panel -->
+      <aside class="lg:col-span-4 w-full bg-surface-container-low/85 border border-outline-variant p-gutter-lg rounded-sm flex flex-col justify-between gap-gutter-md min-h-[460px]">
+        <div class="flex items-center justify-between border-b border-outline-variant pb-gutter-sm">
+          <span class="font-label text-label-md text-primary uppercase" data-design-text-token="label-md">Live Transcript</span>
+          <button type="button" aria-label="Collapse transcript" class="text-on-surface-variant hover:text-on-surface">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">chevron_right</span>
+          </button>
+        </div>
+
+        <div class="flex-1 flex flex-col gap-gutter-md">
+          <!-- User Bubble (Grey Glass) -->
+          <div class="self-end max-w-[85%] bg-surface-container border border-outline-variant px-gutter-md py-gutter-sm rounded-sm">
+            <p class="font-body text-body-md text-on-surface" data-design-text-token="body-md">Zara, remind me what I wanted to finish tonight.</p>
+          </div>
+          <!-- Assistant Bubble (Cyan Glass) -->
+          <div class="self-start max-w-[85%] bg-primary-container/40 border border-outline/60 px-gutter-md py-gutter-sm rounded-sm">
+            <p class="font-body text-body-md text-on-primary-container" data-design-text-token="body-md">You planned to review the VOXA prototype and send the final UI zip before midnight.</p>
+          </div>
+        </div>
+
+        <!-- Text Input -->
+        <div class="flex items-center gap-gutter-sm border border-outline-variant bg-surface-container px-gutter-md py-gutter-xs">
+          <label for="voice-text-input" class="sr-only">Type a message</label>
+          <input id="voice-text-input" type="text" placeholder="Type a message to Zara..." class="flex-1 bg-transparent border-0 p-0 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:ring-0">
+          <button type="button" aria-label="Send message" class="text-primary hover:text-on-surface">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">send</span>
+          </button>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="relative z-20 w-full max-w-[1280px] mx-auto px-gutter-xl pb-gutter-md flex items-center justify-between">
+      <span class="font-label text-label-sm text-on-surface-variant uppercase" data-design-text-token="label-sm">ROUND-TABLE READY</span>
+      <button type="button" class="inline-flex items-center gap-gutter-xs font-label text-label-md text-on-surface-variant hover:text-primary uppercase" data-design-text-token="label-md">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">music_off</span>
+        Music off
+      </button>
+    </footer>
+
+  </div>
+
+
+</body></html>
