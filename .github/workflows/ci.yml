@@ -25,16 +25,16 @@ jobs:
       - run: npm run build
 
   preview-live-smoke:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feat/live-smoke-voice-quality'
+    if: github.event_name == 'push' && github.ref_name == 'feat/live-smoke-voice-quality'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       ZARA_BASE_URL: https://feat-live-smoke-voice-qualit.zara-9vp.pages.dev
-      EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha }}
+      EXPECTED_COMMIT: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
