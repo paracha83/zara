@@ -521,7 +521,7 @@ export function useVoiceSession() {
   ]);
 
   useEffect(() => {
-    const nextSignature = [activeCharacter.id, effectiveVoice.voiceName, effectiveVoice.grammarGender].join(':');
+    const nextSignature = [activeCharacter.id, effectiveVoice.voiceName, effectiveVoice.grammarGender, ...(workersFallbackActiveRef.current ? ['workers-ai'] : [])].join(':');
     if (liveWantedRef.current && signatureRef.current && signatureRef.current !== nextSignature) {
       stopSession();
       showToast('Voice switched to ' + effectiveVoice.voiceName, 'info');
