@@ -54,14 +54,14 @@ When the user's Web Search skill is enabled, Zara can call `search_web`. Cloudfl
 
 ## Configuration
 
-Required for live voice and web search:
-- `OPENAI_API_KEY` (Cloudflare Pages secret, Production and Preview).
+No external model key is required for the default Cloudflare Workers AI mode. Enable the `AI` binding in both Production and Preview.
 
 Optional:
-- `SUPABASE_URL` and `SUPABASE_ANON_KEY` for server-side Supabase JWT validation.
-- `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for browser Supabase.
-- `ALLOWED_ORIGIN` for extra trusted origins.
-- `GEMINI_API_KEY` for legacy text/image/code utilities only.
+- `OPENAI_API_KEY` (Cloudflare Pages secret, Production and Preview) enables full-duplex OpenAI Realtime voice and live web search. Without it, voice uses the turn-based Cloudflare pipeline.
+- `GEMINI_API_KEY` enables the legacy provider fallback and optional Urdu cloud TTS. Without it, Urdu/mixed speech uses the browser's installed speech-synthesis voice.
+- `SUPABASE_URL` and `SUPABASE_ANON_KEY` enable server-side Supabase JWT validation.
+- `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` configure browser Supabase.
+- `ALLOWED_ORIGIN` adds extra trusted origins.
 
 ## Local development
 
@@ -79,5 +79,7 @@ npm run lint
 npm test
 npm run build
 ```
+
+After a successful Windows desktop build on `main`, the `Zara Live Smoke` workflow waits for the matching Cloudflare Pages commit and checks the production homepage, health metadata, origin protection, Gemma chat, Aura English TTS, Whisper transcription, Moondream vision, and FLUX image generation. These live checks call real AI models and consume account usage. When Supabase JWT validation is enabled, configure a dedicated test token as the `ZARA_SMOKE_BEARER_TOKEN` GitHub Actions secret.
 
 Chrome asks for microphone permission when the app requests it over HTTPS. A normal website opened in Chrome does not automatically gain access to other tabs, websites, bookmarks, or desktop apps. Those actions need a user-approved extension with explicit permissions or a dedicated browser-control backend.
