@@ -11,7 +11,7 @@ export const onRequestGet = ({ env }: { env: Env }) =>
       live: "gemini-3.8-live",
       text: "gemini-3.5-flash-lite",
       thinking: "gemini-3.8-flash",
-      tts: "gemini-3.8-flash-tts",
+      tts: "gemini-3.1-flash-tts-preview",
       image: "gemini-3.1-flash-lite-image",
     },
   }, { headers: { "Cache-Control": "no-store" } });

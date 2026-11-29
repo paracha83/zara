@@ -17,7 +17,7 @@ export const onRequestPost = async ({request,env}:{request:Request;env:Env}) => 
     body:JSON.stringify({
       uses:1, expireTime:new Date(now+30*60*1000).toISOString(),
       newSessionExpireTime:new Date(now+60*1000).toISOString(),
-      liveConnectConstraints:{model:"models/gemini-3.8-live",config:{responseModalities:["AUDIO"]}}
+      liveConnectConstraints:{model:"models/gemini-3.8-live",config:{sessionResumption:{},responseModalities:["AUDIO"]}}
     }),
     signal:AbortSignal.timeout(15000)
   });

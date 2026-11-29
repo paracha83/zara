@@ -287,7 +287,7 @@ export function useVoiceSession() {
           toolResponse: {
             functionResponses: responses.map((item) => ({
               ...item,
-              response: { result: item.response },
+              response: { result: item.response, scheduling: "WHEN_IDLE" },
             })),
           },
         }));
@@ -331,21 +331,24 @@ export function useVoiceSession() {
         ws.send(JSON.stringify({
           setup: {
             model: `models/${liveConfig.model}`,
-            responseModalities: ["AUDIO"],
-            speechConfig: {
-              voiceConfig: { prebuiltVoiceConfig: { voiceName: effectiveVoice.voiceName } },
+            generationConfig: {
+              responseModalities: ["AUDIO"],
+              speechConfig: {
+                voiceConfig: { prebuiltVoiceConfig: { voiceName: effectiveVoice.voiceName } },
+              },
             },
             systemInstruction: { parts: [{ text: sysPrompt }] },
+            sessionResumption: {},
             inputAudioTranscription: {},
             outputAudioTranscription: {},
             tools: [{
               functionDeclarations: [
-                { name: "set_emotion", description: "Set the assistant emotion for this turn.", parameters: { type: "OBJECT", properties: { emotion: { type: "STRING" } }, required: ["emotion"] } },
-                { name: "save_memory", description: "Save an important user fact or preference.", parameters: { type: "OBJECT", properties: { category: { type: "STRING" }, content: { type: "STRING" } }, required: ["category", "content"] } },
-                { name: "recall_memory", description: "Search saved memories by keyword.", parameters: { type: "OBJECT", properties: { query: { type: "STRING" } }, required: ["query"] } },
-                { name: "create_reminder", description: "Create an in-app reminder.", parameters: { type: "OBJECT", properties: { text: { type: "STRING" }, remind_at: { type: "STRING" } }, required: ["text"] } },
-                { name: "generate_code", description: "Generate a self-contained HTML, CSS and JavaScript app.", parameters: { type: "OBJECT", properties: { title: { type: "STRING" }, prompt: { type: "STRING" } }, required: ["prompt"] } },
-                { name: "generate_image", description: "Generate an image or graphic design.", parameters: { type: "OBJECT", properties: { prompt: { type: "STRING" }, style: { type: "STRING" } }, required: ["prompt"] } },
+                { name: "set_emotion", behavior: "NON_BLOCKING", description: "Set the assistant emotion for this turn.", parameters: { type: "OBJECT", properties: { emotion: { type: "STRING" } }, required: ["emotion"] } },
+                { name: "save_memory", behavior: "NON_BLOCKING", description: "Save an important user fact or preference.", parameters: { type: "OBJECT", properties: { category: { type: "STRING" }, content: { type: "STRING" } }, required: ["category", "content"] } },
+                { name: "recall_memory", behavior: "NON_BLOCKING", description: "Search saved memories by keyword.", parameters: { type: "OBJECT", properties: { query: { type: "STRING" } }, required: ["query"] } },
+                { name: "create_reminder", behavior: "NON_BLOCKING", description: "Create an in-app reminder.", parameters: { type: "OBJECT", properties: { text: { type: "STRING" }, remind_at: { type: "STRING" } }, required: ["text"] } },
+                { name: "generate_code", behavior: "NON_BLOCKING", description: "Generate a self-contained HTML, CSS and JavaScript app.", parameters: { type: "OBJECT", properties: { title: { type: "STRING" }, prompt: { type: "STRING" } }, required: ["prompt"] } },
+                { name: "generate_image", behavior: "NON_BLOCKING", description: "Generate an image or graphic design.", parameters: { type: "OBJECT", properties: { prompt: { type: "STRING" }, style: { type: "STRING" } }, required: ["prompt"] } },
               ],
             }],
           },
