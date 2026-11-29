@@ -12,8 +12,9 @@
     "lint": "tsc --noEmit",
     "test": "tsx --test src/features/characters/*.test.ts src/features/memory/*.test.ts src/features/onboarding/*.test.ts",
     "desktop:dev": "vite --mode desktop --host 127.0.0.1 --port 5173",
-    "desktop:build": "vite build --mode desktop",
-    "tauri": "tauri"
+    "desktop:build": "npm run desktop:icons && vite build --mode desktop",
+    "tauri": "tauri",
+    "desktop:icons": "tauri icon src-tauri/icons/zara.svg"
   },
   "engines": {
     "node": ">=20.0.0"
