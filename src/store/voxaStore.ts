@@ -116,6 +116,7 @@ function createInitialProfile(id = 'local-user'): Profile {
     listening_mode: 'tap',
     noise_filter: true,
     wake_word_enabled: true,
+    launch_at_startup: false,
     ui_language: 'mix',
     voice_speed: 1.0,
     volume: 0.8,
